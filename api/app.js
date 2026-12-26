@@ -1,82 +1,117 @@
-// دیده‌بان بورس - برنامک ایتا (ورسل - فایل api/app.js)
 export const config = { runtime: "edge", regions: ["fra1"] };
+// دیده‌بان بورس - ورسل (api/app.js) - منبع داده: BrsApi
+const KEY = "BK7LHUpHBCbSVpmp7LkUaxePRU6YZEx7";
+const BASE = "https://Api.BrsApi.ir/Tsetmc/";
+const SRC = { main: "AllSymbols.php?type=1", bond: "AllSymbols.php?type=4", option: "Option.php?" };
+const url = (p) => BASE + p + "&key=" + KEY;
+const TTL = 60000; // کش ۶۰ ثانیه، برای مصرف کمتر سهمیه‌ی کلید
 
-const API = "https://cdn.tsetmc.com/api";
-const MW = API + "/ClosingPrice/GetMarketWatch?market=0&industrialGroup=" +
-    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n, i) => "&paperTypes%5B" + i + "%5D=" + n).join("") +
-    "&showTraded=false&withBestLimits=false&hEven=0&RefID=0";
-const TTL = 10000; // کش بازار: ۱۰ ثانیه
-
-const TYPES = { stock: [300, 303, 309, 313], fund: [305, 315, 380], option: [311, 312, 320, 321], bond: [200, 201, 208, 301, 306, 706] };
 const norm = (s) => String(s || "").replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ").trim();
+const cache = {};
 
-let cache = null, pending = null;
-// سقف زمانی، حتی اگر AbortController در لبه نباشد
-function get(url) {
-    const req = fetch(url, { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } })
-        .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
-    return Promise.race([req, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 15000))]);
+async function get(link) {
+    const r = await fetch(link, { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+    const t = await r.text();
+    if (!r.ok) throw new Error("BrsApi " + r.status + " " + t.slice(0, 150));
+    const d = JSON.parse(t);
+    const list = Array.isArray(d) ? d : Object.values(d || {}).find(Array.isArray);
+    if (!list) throw new Error("پاسخ BrsApi: " + t.slice(0, 150));
+    return list;
 }
+// فقط فیلدهای لازم برای فهرست؛ بقیه هنگام باز کردن نماد ساخته می‌شوند
 function slim(x) {
-    const ob = (x.blDs || []).slice().sort((a, b) => a.n - b.n).map((r) => [r.zmd, r.qmd, r.pmd, r.pmo, r.qmo, r.zmo]);
+    return { id: String(x.id), s: norm(x.l18), n: norm(x.l30), fund: String(x.cs || "").includes("صندوق"), last: x.pl, prev: x.py, vol: x.tvol, val: x.tval, x };
+}
+function full(r) {
+    const x = r.x;
     return {
-        id: x.insCode, s: norm(x.lva), n: norm(x.lvc), y: x.yVal,
-        last: x.pdv, close: x.pcl, prev: x.py, first: x.pf, lo: x.pmn, hi: x.pmx, min: x.pMin, max: x.pMax,
-        vol: x.qtj, val: x.qtc, cnt: x.ztt, eps: x.eps, pe: x.pe, ob,
+        id: r.id, s: r.s, n: r.n, last: r.last, prev: r.prev, vol: r.vol, val: r.val,
+        close: x.pc, first: x.pf, lo: x.pmin, hi: x.pmax, min: x.tmin, max: x.tmax, cnt: x.tno, eps: x.eps, pe: x.pe,
+        ob: [1, 2, 3, 4, 5].map((i) => [x["zd" + i], x["qd" + i], x["pd" + i], x["po" + i], x["qo" + i], x["zo" + i]]),
     };
 }
-async function market() {
-    if (cache && Date.now() - cache.at < TTL) return cache;
-    if (!pending) pending = get(MW).then((d) => {
-        const rows = (d.marketwatch || []).map(slim);
-        if (!rows.length) throw new Error("پاسخ خالی");
-        cache = { at: Date.now(), rows, map: new Map(rows.map((r) => [r.id, r])) };
-        return cache;
-    }).finally(() => { pending = null; });
-    try { return await pending; } catch (e) { if (cache) return cache; throw e; }
+async function market(type) {
+    const c = cache[type];
+    if (c && Date.now() - c.at < TTL) return c;
+    try {
+        const rows = (await get(url(SRC[type]))).map(slim);
+        cache[type] = { at: Date.now(), rows, map: new Map(rows.map((r) => [r.id, r])) };
+        return cache[type];
+    } catch (e) {
+        if (c) return c;
+        throw e;
+    }
+}
+// نماد را به ترتیب در سهام، اختیار و اوراق پیدا می‌کند
+async function find(id) {
+    let at = Date.now();
+    for (const type of ["main", "option", "bond"]) {
+        const m = await market(type);
+        at = m.at;
+        if (m.map.has(id)) return { at, r: m.map.get(id) };
+    }
+    return { at };
+}
+const hist = {};
+async function history(r) {
+    const c = hist[r.id];
+    if (c && Date.now() - c.at < 1800000) return c.v;
+    const d = await get(url("History.php?type=0&l18=" + encodeURIComponent(r.x.l18)));
+    const v = d.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-90).map((x) => x.pc);
+    hist[r.id] = { at: Date.now(), v };
+    return v;
 }
 
 const pct = (a, b) => (a && b ? ((a - b) / b) * 100 : 0);
 const brief = (r) => ({ id: r.id, s: r.s, n: r.n, last: r.last, p: r.vol ? pct(r.last, r.prev) : 0, val: r.val });
-
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json;charset=utf-8", "cache-control": "no-store" } });
 
 export default function handler(request) {
-    return handleRequest(request);
+    const u = new URL(request.url);
+    if (u.searchParams.has("__path")) {
+        u.pathname = "/" + u.searchParams.get("__path");
+        u.searchParams.delete("__path");
+    }
+    return handleRequest(new Request(u));
 }
 
 async function handleRequest(request) {
     const u = new URL(request.url), q = (k) => u.searchParams.get(k) || "";
     try {
+        // تست مرحله‌ای: /api/debug  سپس  /api/debug?parse=1
+        if (u.pathname === "/api/debug") {
+            const start = Date.now();
+            const r = await fetch(url(SRC.main), { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+            const t = await r.text();
+            const out = { status: r.status, chars: t.length, ms: Date.now() - start };
+            if (q("parse")) out.items = JSON.parse(t).length;
+            else out.head = t.slice(0, 200);
+            return json(out);
+        }
         if (u.pathname === "/api/list") {
-            const m = await market();
-            let rows;
-            if (q("ids")) rows = q("ids").split(",").slice(0, 100).map((i) => m.map.get(i)).filter(Boolean);
-            else {
-                const text = norm(q("q")), types = TYPES[q("t")] || TYPES.stock;
-                rows = text
-                    ? m.rows.filter((r) => r.s.includes(text) || r.n.includes(text)).sort((a, b) => (b.s === text) - (a.s === text) || b.val - a.val)
-                    : m.rows.filter((r) => types.includes(r.y) && r.vol);
-                const by = q("sort");
-                if (!text) rows.sort(by === "up" ? (a, b) => pct(b.last, b.prev) - pct(a.last, a.prev)
-                    : by === "down" ? (a, b) => pct(a.last, a.prev) - pct(b.last, b.prev) : (a, b) => b.val - a.val);
+            if (q("ids")) {
+                const found = [];
+                for (const id of q("ids").split(",").slice(0, 100)) found.push(await find(id));
+                const rows = found.filter((f) => f.r).map((f) => brief(f.r));
+                return json({ at: found[0].at, total: rows.length, rows });
             }
+            const t = q("t"), text = norm(q("q"));
+            const m = await market(t === "bond" || t === "option" ? t : "main");
+            const rows = text
+                ? m.rows.filter((r) => r.s.includes(text) || r.n.includes(text)).sort((a, b) => (b.s === text) - (a.s === text) || b.val - a.val)
+                : m.rows.filter((r) => r.vol && (t === "bond" || t === "option" || r.fund === (t === "fund")));
+            const by = q("sort");
+            if (!text) rows.sort(by === "up" ? (a, b) => pct(b.last, b.prev) - pct(a.last, a.prev)
+                : by === "down" ? (a, b) => pct(a.last, a.prev) - pct(b.last, b.prev) : (a, b) => b.val - a.val);
             return json({ at: m.at, total: rows.length, rows: rows.slice(0, 100).map(brief) });
         }
         if (u.pathname === "/api/symbol") {
-            const m = await market(), r = m.map.get(q("id"));
-            if (!r) return json({ error: "not_found" }, 404);
-            let ob = r.ob;
-            try {
-                const d = await get(API + "/BestLimits/" + r.id);
-                ob = (d.bestLimits || []).sort((a, b) => a.number - b.number).map((x) => [x.zOrdMeDem, x.qTitMeDem, x.pMeDem, x.pMeOf, x.qTitMeOf, x.zOrdMeOf]);
-            } catch (e) { }
-            return json({ at: m.at, r: Object.assign({}, r, { ob }) });
+            const f = await find(q("id"));
+            return f.r ? json({ at: f.at, r: full(f.r) }) : json({ error: "not_found" }, 404);
         }
         if (u.pathname === "/api/history") {
-            if (!/^\d{5,20}$/.test(q("id"))) return json({ error: "bad_id" }, 400);
-            const d = await get(API + "/ClosingPrice/GetClosingPriceDailyList/" + q("id") + "/0");
-            return json({ v: (d.closingPriceDaily || []).slice(0, 90).map((x) => x.pClosing).reverse() });
+            const f = await find(q("id"));
+            return f.r ? json({ v: await history(f.r) }) : json({ error: "not_found" }, 404);
         }
     } catch (e) {
         return json({ error: String((e && e.message) || e) }, 502);
