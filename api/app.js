@@ -75,7 +75,7 @@ async function crypto100() {
     try {
         const r = await fetch("https://api.coinlore.net/api/tickers/?start=0&limit=100", { headers: { accept: "application/json" } });
         if (!r.ok) throw new Error("CoinLore " + r.status);
-        const rows = (await r.json()).data.map((c) => ({ id: String(c.id), s: c.symbol, n: c.name, rank: Number(c.rank), price: Number(c.price_usd), p: Number(c.percent_change_24h) || 0, week: Number(c.percent_change_7d) || 0, cap: Number(c.market_cap_usd) || 0, vol: Number(c.volume24) || 0 }));
+        const rows = (await r.json()).data.map((c) => ({ id: String(c.id), s: c.symbol, n: c.name, rank: Number(c.rank), price: Number(c.price_usd), p: Number(c.percent_change_24h) || 0, week: Number(c.percent_change_7d) || 0, hour: Number(c.percent_change_1h) || 0, btc: Number(c.price_btc) || 0, supply: Number(c.csupply) || 0, total: Number(c.tsupply) || 0, cap: Number(c.market_cap_usd) || 0, vol: Number(c.volume24) || 0 }));
         coins = { at: Date.now(), rows };
     } catch (e) {
         if (!coins) throw e;
@@ -393,9 +393,11 @@ nav{background:var(--pn);border:1px solid var(--ln);box-shadow:0 8px 24px #0005}
 .book th{color:#fff;background:var(--up);padding:6px 2px}.book th:nth-child(n+4){background:var(--dn)}.book tr:nth-child(even){background:var(--bg)}
 .top table{margin-top:8px}.top td{padding:6px 2px}.top tr{cursor:pointer}
 nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
-.fav{width:40px;height:40px;padding:0;color:var(--ac);font-size:18px}#xrate{margin-top:6px}
+.fav{width:40px;height:40px;padding:0;color:var(--ac);font-size:18px}
 .mk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mk button{padding:12px 4px;border-radius:16px;font-size:12px;font-weight:700}.mk i{display:block;font-style:normal;font-size:24px;color:var(--ac)}
 #xover .grid{gap:0 8px}#xover .gauge svg{width:100%;max-width:150px}
+#xlist .row{cursor:pointer}
+#crypto.one>:not(#xlist):not(p),#crypto.one>.head{display:none}
 </style></head><body>
 <header><b id="hello">دیده‌بان بورس</b><span><small id="at"></small> <button class="tag" id="gear" aria-label="تنظیمات">⚙️</button></span></header>
 <div id="clock"></div><div id="alerts"></div>
@@ -414,9 +416,9 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 <p class="mut">امتیاز تابلو از تغییر قیمت، قدرت خریدار، حجم و P/E امروز ساخته می‌شود و پیشنهاد خرید نیست.</p><div class="card scroll" id="ctable"></div></main>
 <main id="crypto" hidden><input id="xq" type="search" placeholder="جستجوی ارز (مثلاً BTC)" aria-label="جستجوی ارز دیجیتال">
 <div class="bar" id="xmode"></div>
-<div class="head"><div class="bar" id="xcur"></div><button class="tag" id="xref">↻ به‌روزرسانی</button></div>
+<div class="head"><span></span><button class="tag" id="xref">↻ به‌روزرسانی</button></div>
 <div id="xover"></div>
-<div class="card"><label for="xrate">نرخ تتر به تومان</label> <small id="xsrc"></small><input id="xrate" type="number" inputmode="numeric" min="0"></div>
+<div class="card head"><span>نرخ تتر <small id="xsrc"></small></span><b id="xrate">…</b></div>
 <div id="xlist">در حال دریافت…</div><p><small>قیمت ارزها و آمار بازار: CoinLore؛ نرخ تتر: نوبیتکس</small></p></main>
 <main id="page" hidden><button id="back">بازگشت</button> <button id="star"></button> <button id="share">اشتراک‌گذاری</button><div class="bar" id="ptabs"></div><div id="info"></div><div class="card" id="chart" data-p="p"></div><div class="card" id="peers" data-p="p"></div><div id="my" data-p="m"></div></main>
 <p><small>داده‌ها با تأخیر دریافت می‌شوند و این برنامه توصیه‌ی خرید یا فروش نیست.</small></p>
@@ -461,7 +463,7 @@ var f=[['','همه']].concat(Object.keys(FL).map(function(k){return [k,FL[k][0]]
 if(sec)f.unshift(['sec','✕ '+sec]);
 chips('filters',f,flt,pick(function(v){if(v==='sec')sec='';else flt=v}));
 chips('sorts',[['val','بیشترین ارزش'],['up','بیشترین رشد'],['down','بیشترین افت']],sort,pick(function(v){sort=v}))}
-function go(v){tab=v;cur='';try{E.BackButton.hide()}catch(e){}show(v);draw();load();scrollTo(0,0)}
+function go(v){tab=v;cur='';xsel='';try{E.BackButton.hide()}catch(e){}show(v);draw();load();scrollTo(0,0)}
 function show(v){['market','symbols','radar','compare','folio','crypto','page'].forEach(function(i){$(i).hidden=i!==v})}
 function load(){if(cur)return detail();if(tab==='market')overview();else if(tab==='folio')folio();else if(tab==='compare')compare();else if(tab==='radar')radar();else if(tab==='crypto')crypto();else list()}
 // نقشه‌ی درختی: مساحت هر خانه متناسب با ارزش معاملات
@@ -502,10 +504,8 @@ var xmode='all',xrows=null,auto=null,autoAt=0;
 // اول مستقیم از دستگاه کاربر؛ اگر نشد از سرور برنامه
 function tether(){if(Date.now()-autoAt<60000)return;autoAt=Date.now();
 getj('https://apiv2.nobitex.ir/market/stats?srcCurrency=usdt&dstCurrency=rls').then(function(d){var v=+d.stats['usdt-rls'].latest/10;if(!(v>0))throw 0;return{toman:v,at:Date.now()}}).catch(function(){return getj('/api/usdt')}).then(function(d){auto=d;coinlist()}).catch(function(){coinlist()})}
-function rate(){var own=+get('usdt',0);
-$('xrate').placeholder=auto?Math.round(auto.toman):'';
-$('xsrc').textContent=own>0?'(دستی؛ برای نرخ خودکار خالی کنید)':auto?'(نوبیتکس، '+new Date(auto.at).toLocaleTimeString('fa-IR')+')':'(نرخ خودکار دریافت نشد؛ می‌توانید دستی وارد کنید)';
-return own>0?own:auto?auto.toman:0}
+function rate(){$('xrate').innerHTML=auto?num(auto.toman)+' تومان':'دریافت نشد';
+$('xsrc').textContent=auto?'(نوبیتکس، '+new Date(auto.at).toLocaleTimeString('fa-IR')+')':'';return auto?auto.toman:0}
 function usd(v){return '<span class="n">$'+v.toLocaleString('en-US',v>=1?{maximumFractionDigits:2}:{maximumSignificantDigits:4})+'</span>'}
 var xg=null,xgAt=0;
 function big(v){var u=v>=1e12?[1e12,'T']:v>=1e9?[1e9,'B']:[1e6,'M'];return '<span class="n">$'+(v/u[0]).toLocaleString('en-US',{maximumFractionDigits:2})+u[1]+'</span>'}
@@ -516,11 +516,20 @@ if(f!==null)h+='<div class="card">'+gauge(f/100,'<b>'+num(f)+' · '+mood(f)+'</b
 if(g)h+='<div class="card gauge">'+arc(g.dom)+'<b class="n">'+g.dom.toFixed(1)+'%</b><br><small>سهم بیت‌کوین از بازار</small></div><div class="card"><small>ارزش کل بازار</small><br><b>'+big(g.cap)+'</b><br>'+per(g.capChange)+'</div><div class="card"><small>حجم ۲۴ ساعته</small><br><b>'+big(g.vol)+'</b><br>'+per(g.volChange)+'</div>';
 $('xover').innerHTML=h+'</div>'}
 function cglobal(force){if(!force&&Date.now()-xgAt<60000)return;xgAt=Date.now();getj('/api/cglobal').then(function(d){xg=d;drawglobal()}).catch(function(){if(!xg)$('xover').innerHTML='<div class="card"><small>نمای کلی بازار دریافت نشد؛ دکمه‌ی به‌روزرسانی را بزنید.</small></div>'})}
+var xsel='',xy=0;
+function coinpage(toman){var r=xrows.filter(function(x){return x.id===xsel})[0],on=get('cw',[]).indexOf(xsel)>=0;$('crypto').classList.add('one');
+var back='<button id="xback">بازگشت</button>';if(!r){$('xlist').innerHTML=back+'<div class="card">این ارز دیگر در ۱۰۰ ارز اول نیست.</div>';return}
+var line=function(l,v){return '<div class="line"><span>'+l+'</span><span>'+v+'</span></div>'},coins=function(v){return v>0?num(v)+' '+esc(r.s):'-'};
+$('xlist').innerHTML=back+' <button data-coin="'+esc(r.id)+'">'+(on?'★ حذف از ارزهای من':'☆ افزودن به ارزهای من')+'</button>'+
+'<div class="card quote '+cls(r.p)+'"><div class="head"><div><b>'+esc(r.n)+'</b><br><small>'+esc(r.s)+' | رتبه '+num(r.rank)+'</small></div><div class="e"><div class="big">'+usd(r.price)+'</div>'+per(r.p)+' <small>۲۴ ساعت</small></div></div>'+(toman>0?'<div>معادل تومانی: <b>'+(r.price*toman).toLocaleString('fa-IR',r.price*toman<100?{maximumSignificantDigits:4}:{maximumFractionDigits:0})+'</b> تومان</div>':'')+'</div>'+
+'<div class="card"><b>تغییرات</b>'+line('یک ساعت',per(r.hour))+line('۲۴ ساعت',per(r.p))+line('هفت روز',per(r.week))+'</div>'+
+'<div class="card"><b>اطلاعات بازار</b>'+line('ارزش بازار',big(r.cap))+line('حجم ۲۴ ساعته',big(r.vol))+line('عرضه‌ی در گردش',coins(r.supply))+line('کل عرضه',coins(r.total))+line('قیمت به بیت‌کوین','<span class="n">'+r.btc.toLocaleString('en-US',{maximumSignificantDigits:4})+' BTC</span>')+'</div>'}
+function closecoin(){xsel='';try{E.BackButton.hide()}catch(e){}coinlist();scrollTo(0,xy)}
 function coinlist(){chips('xmode',[['all','۱۰۰ ارز اول'],['up','بیشترین رشد'],['down','بیشترین افت'],['mine','ارزهای من']],xmode,function(v){xmode=v;coinlist()});
-var toman=rate(),unit=get('xc','usd');chips('xcur',[['usd','دلار'],['irt','تومان']],unit,function(v){put('xc',v);coinlist()});if(!xrows)return;var q=$('xq').value.trim().toLowerCase(),w=get('cw',[]);
+var toman=rate();if(!xrows)return;if(xsel)return coinpage(toman);$('crypto').classList.remove('one');var q=$('xq').value.trim().toLowerCase(),w=get('cw',[]);
 var rows=xrows.filter(function(r){return(xmode!=='mine'||w.indexOf(r.id)>=0)&&(!q||(r.s+' '+r.n).toLowerCase().indexOf(q)>=0)});
 if(xmode==='up')rows.sort(function(a,b){return b.p-a.p});if(xmode==='down')rows.sort(function(a,b){return a.p-b.p});
-$('xlist').innerHTML=rows.map(function(r){var on=w.indexOf(r.id)>=0;return '<div class="card row"><div class="who"><button class="fav" data-coin="'+esc(r.id)+'" aria-label="دیده‌بان" aria-pressed="'+on+'">'+(on?'★':'☆')+'</button><div><b>'+esc(r.s)+'</b><br><small>'+esc(r.n)+'</small></div></div><div class="e"><b>'+(unit==='usd'?usd(r.price):toman>0?(r.price*toman<100?'<span class="n">'+(r.price*toman).toLocaleString('fa-IR',{maximumSignificantDigits:4})+'</span>':num(r.price*toman))+' تومان':'<small>نرخ تتر را وارد کنید</small>')+'</b> '+per(r.p)+'<br><small>هفته '+per(r.week)+'</small></div></div>'}).join('')||'<div class="card">'+(xmode==='mine'&&!q?'هنوز ارزی را ستاره نکرده‌اید.':'ارزی پیدا نشد.')+'</div>'}
+$('xlist').innerHTML=rows.map(function(r){var on=w.indexOf(r.id)>=0;return '<div class="card row" data-open="'+esc(r.id)+'" role="button" tabindex="0"><div class="who"><button class="fav" data-coin="'+esc(r.id)+'" aria-label="دیده‌بان" aria-pressed="'+on+'">'+(on?'★':'☆')+'</button><div><b>'+esc(r.s)+'</b><br><small>'+esc(r.n)+'</small></div></div><div class="e"><b>'+usd(r.price)+'</b> '+per(r.p)+(toman>0?'<br><b>'+(r.price*toman<100?'<span class="n">'+(r.price*toman).toLocaleString('fa-IR',{maximumSignificantDigits:4})+'</span>':num(r.price*toman))+' تومان</b>':'')+'<br><small>هفته '+per(r.week)+'</small></div></div>'}).join('')||'<div class="card">'+(xmode==='mine'&&!q?'هنوز ارزی را ستاره نکرده‌اید.':'ارزی پیدا نشد.')+'</div>'}
 function crypto(){cglobal();tether();coinlist();getj('/api/crypto').then(function(d){xrows=d.rows;stamp(d.at);coinlist()}).catch(function(e){if(!xrows)fail('xlist')(e)})}
 var csec='';
 function compare(){var q=$('cq').value.trim();getj('/api/compare?sec='+encodeURIComponent(csec)+'&q='+encodeURIComponent(q)).then(function(d){stamp(d.at);
@@ -616,8 +625,10 @@ function banner(){$('alerts').innerHTML=get('alx',[]).filter(function(o){return 
 function check(){banner();var ids=Object.keys(get('al',{}));if(!ids.length)return;
 getj('/api/list?ids='+ids.join(',')).then(function(d){var al=get('al',{}),old=get('alx',[]),hit=0;d.rows.forEach(function(r){var a=al[r.id];if(a&&((a[0]&&r.last<=a[0])||(a[1]&&r.last>=a[1]))){old.unshift({s:r.s,price:r.last,at:Date.now()+hit});delete al[r.id];hit++}});
 if(hit){put('al',al);put('alx',old.slice(0,30));banner();try{E.HapticFeedback.notificationOccurred('success')}catch(e){}}}).catch(function(){})}
-document.body.addEventListener('click',function(e){var x=e.target.closest('[data-mk],[data-coin],[data-id],[data-sec],[data-go],[data-save],[data-del],[data-seen],#back,#star,#share,#cb,#nsave,#eye,#gear,#dby');if(!x)return;var d=x.dataset;
+document.body.addEventListener('click',function(e){var x=e.target.closest('[data-mk],[data-open],#xback,[data-coin],[data-id],[data-sec],[data-go],[data-save],[data-del],[data-seen],#back,#star,#share,#cb,#nsave,#eye,#gear,#dby');if(!x)return;var d=x.dataset;
 if(d.mk){if(d.mk==='crypto')go('crypto');else{t=d.mk;sec='';flt='';$('q').value='';$('list').innerHTML='';go('symbols')}}
+else if(d.open){xsel=d.open;xy=window.scrollY;try{E.BackButton.show()}catch(e){}coinlist();scrollTo(0,0)}
+else if(x.id==='xback')closecoin();
 else if(d.coin){var cw=get('cw',[]),ci=cw.indexOf(d.coin);if(ci<0)cw.push(d.coin);else cw.splice(ci,1);put('cw',cw);coinlist()}
 else if(d.id)open(d.id);else if(d.go)go(d.go);else if(d.sec){sec=d.sec;t='stock';flt='';$('q').value='';go('symbols')}
 else if(d.del){var al=get('al',{});delete al[d.del];put('al',al);folio()}
@@ -625,12 +636,12 @@ else if(d.seen){put('alx',get('alx',[]).map(function(o){if(o.at==d.seen)o.seen=1
 else if(d.save){var k=d.save,o=get(k,{}),a=+$(k+'0').value,b=+$(k+'1').value;if(k==='pf'?a>0&&b>0:a>0||b>0)o[cur]=[a||'',b||''];else delete o[cur];put(k,o);x.textContent='ثبت شد';check()}
 else if(x.id==='back')go(tab);else if(x.id==='cb')chart();else if(x.id==='share')share();else if(x.id==='gear'){$('settings').hidden=!$('settings').hidden;scrollTo(0,0)}else if(x.id==='dby'){dby=dby==='sec'?'s':'sec';folio()}else if(x.id==='eye'){put('hide',get('hide',0)?0:1);hideValues()}
 else if(x.id==='nsave'){var nt=get('nt',{}),v=$('note').value.trim();if(v)nt[cur]=v;else delete nt[cur];put('nt',nt);x.textContent='ذخیره شد'}else{var w=get('w',[]),i=w.indexOf(cur);if(i<0)w.push(cur);else w.splice(i,1);put('w',w);star()}});
-try{E.BackButton.onClick(function(){go(tab)})}catch(e){}
+try{E.BackButton.onClick(function(){if(xsel&&!cur)closecoin();else go(tab)})}catch(e){}
+document.body.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.dataset.open)e.target.click()});
 $('cq').oninput=function(){clearTimeout(timer);timer=setTimeout(compare,400)};$('csec').onchange=function(){csec=this.value;$('cq').value='';this.blur();compare()};
 $('q').oninput=function(){clearTimeout(timer);timer=setTimeout(list,300)};
 setInterval(function(){if(!document.hidden){load();check()}},15000);
-$('xq').oninput=coinlist;$('xref').onclick=function(){autoAt=0;cglobal(true);crypto()};$('xrate').value=get('usdt','');$('xrate').oninput=function(){put('usdt',+this.value||0);coinlist()};
-$('stheme').value=get('theme','auto');$('stheme').onchange=function(){put('theme',this.value);theme()};
+$('xq').oninput=coinlist;$('xref').onclick=function(){autoAt=0;cglobal(true);crypto()};$('stheme').value=get('theme','auto');$('stheme').onchange=function(){put('theme',this.value);theme()};
 $('sstart').value=get('start','market');$('sstart').onchange=function(){put('start',this.value)};
 tab=get('start','market');theme();clock();setInterval(clock,1000);show(tab);draw();load();check();start();
 </script></body></html>`;
