@@ -68,6 +68,16 @@ async function history(r) {
     return v;
 }
 
+const N = Number;
+const FILTERS = {
+    qbuy: (x) => N(x.tmax) > 0 && N(x.pd1) === N(x.tmax) && !N(x.qo1),
+    qsell: (x) => N(x.tmin) > 0 && N(x.po1) === N(x.tmin) && !N(x.qd1),
+    power: (x) => x.Buy_CountI > 0 && x.Sell_CountI > 0 && x.Sell_I_Volume > 0 && (x.Buy_I_Volume / x.Buy_CountI) / (x.Sell_I_Volume / x.Sell_CountI) >= 2,
+    money: (x) => N(x.Buy_I_Volume) > N(x.Sell_I_Volume),
+    gap: (x) => N(x.plp) - N(x.pcp) > 2,
+    rebound: (x) => N(x.tmin) > 0 && N(x.pmin) > 0 && N(x.pmin) <= N(x.tmin) * 1.01 && N(x.plp) > 0,
+    value: (x) => N(x.eps) > 0 && N(x.pe) > 0 && N(x.pe) < 6,
+};
 const pct = (a, b) => (a && b ? ((a - b) / b) * 100 : 0);
 const brief = (r) => ({ id: r.id, s: r.s, n: r.n, last: r.last, p: r.vol ? pct(r.last, r.prev) : 0, val: r.val });
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json;charset=utf-8", "cache-control": "no-store" } });
@@ -93,9 +103,11 @@ async function handleRequest(request) {
             }
             const t = q("t"), text = norm(q("q"));
             const m = await market(t === "bond" || t === "option" ? t : "main");
-            const rows = text
+            let rows = text
                 ? m.rows.filter((r) => r.s.includes(text) || r.n.includes(text)).sort((a, b) => (b.s === text) - (a.s === text) || b.val - a.val)
                 : m.rows.filter((r) => r.vol && (t === "bond" || t === "option" || r.fund === (t === "fund")));
+            const test = FILTERS[q("f")];
+            if (test) rows = rows.filter((r) => test(r.x));
             const by = q("sort");
             if (!text) rows.sort(by === "up" ? (a, b) => pct(b.last, b.prev) - pct(a.last, a.prev)
                 : by === "down" ? (a, b) => pct(a.last, a.prev) - pct(b.last, b.prev) : (a, b) => b.val - a.val);
@@ -142,13 +154,13 @@ svg{width:100%;height:120px;direction:ltr}
 </style></head><body>
 <div id="home">
 <input id="q" type="search" placeholder="نام نماد یا شرکت" aria-label="جستجوی نماد">
-<div class="bar" id="types"></div><div class="bar" id="sorts"></div>
+<div class="bar" id="types"></div><div class="bar" id="filters"></div><div class="bar" id="sorts"></div>
 <div class="mut" id="at"></div><div id="list">در حال دریافت بازار…</div>
 </div>
 <div id="page" hidden></div>
 <script>
 var E=window.Eitaa&&window.Eitaa.WebApp;try{E.ready();E.expand()}catch(e){}
-var t='stock',sort='val',cur='',timer;
+var t='stock',sort='val',flt='',cur='',timer;
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function num(x){return '<span class="n">'+Number(x||0).toLocaleString('fa-IR')+'</span>'}
@@ -160,10 +172,11 @@ function time(a){return 'دریافت: '+new Date(a).toLocaleTimeString('fa-IR')
 function chips(id,items,val,set){var b=$(id);b.innerHTML='';items.forEach(function(x){var e=document.createElement('button');e.textContent=x[1];if(x[0]===val)e.className='on';e.onclick=function(){set(x[0]);draw();load()};b.appendChild(e)})}
 function draw(){
 chips('types',[['stock','سهام'],['fund','صندوق'],['option','اختیار'],['bond','اوراق'],['w','دیده‌بان من']],t,function(v){t=v});
+chips('filters',[['','همه'],['qbuy','صف خرید'],['qsell','صف فروش'],['power','خریدار قوی'],['money','ورود پول حقیقی'],['gap','آخرین بالای پایانی'],['rebound','برگشت از کف'],['value','P/E پایین']],flt,function(v){flt=v});
 chips('sorts',[['val','بیشترین ارزش'],['up','بیشترین رشد'],['down','بیشترین افت']],sort,function(v){sort=v})}
 var seq=0;
 function load(){
-var my=++seq,q=$('q').value.trim(),u='/api/list?t='+t+'&sort='+sort+'&q='+encodeURIComponent(q);
+var my=++seq,q=$('q').value.trim(),u='/api/list?t='+t+'&sort='+sort+'&f='+flt+'&q='+encodeURIComponent(q);
 if(t==='w'&&!q){if(!watch().length){$('list').textContent='دیده‌بان خالی است. نمادی را باز کنید و «افزودن به دیده‌بان» را بزنید.';return}u='/api/list?ids='+watch().join(',')}
 getj(u).then(function(d){if(my!==seq)return;$('at').textContent=time(d.at);
 $('list').innerHTML=d.rows.map(function(r){return '<div class="row" data-id="'+esc(r.id)+'"><div><b>'+esc(r.s)+'</b><br><small>'+esc(r.n)+'</small></div><div class="e">'+num(r.last)+' '+per(r.p)+'<br><small>'+money(r.val/1)+'</small></div></div>'}).join('')||'نمادی پیدا نشد.'
