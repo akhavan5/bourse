@@ -4,7 +4,13 @@ const KEY = "BK7LHUpHBCbSVpmp7LkUaxePRU6YZEx7";
 const BASE = "https://Api.BrsApi.ir/Tsetmc/";
 const SRC = { main: "AllSymbols.php?type=1", bond: "AllSymbols.php?type=4", option: "Option.php?" };
 const url = (p) => BASE + p + "&key=" + KEY;
-const TTL = 60000; // کش ۶۰ ثانیه، برای مصرف کمتر سهمیه‌ی کلید
+// فاصله‌ی تازه‌سازی (دقیقه) متناسب با سهمیه؛ بازار: شنبه تا چهارشنبه ۹ تا ۱۵ تهران
+function ttl(type) {
+    const t = new Date(Date.now() + 12600000), d = t.getUTCDay(), h = t.getUTCHours();
+    const open = d !== 4 && d !== 5 && h >= 9 && h < 15;
+    const min = !open ? 120 : type === "main" ? 5 : type === "option" ? 40 : 60;
+    return min * 60000;
+}
 
 const norm = (s) => String(s || "").replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ").trim();
 const cache = {};
@@ -32,13 +38,13 @@ function full(r) {
 }
 async function market(type) {
     const c = cache[type];
-    if (c && Date.now() - c.at < TTL) return c;
+    if (c && Date.now() - (c.tried || c.at) < ttl(type)) return c;
     try {
         const rows = (await get(url(SRC[type]))).map(slim);
         cache[type] = { at: Date.now(), rows, map: new Map(rows.map((r) => [r.id, r])) };
         return cache[type];
     } catch (e) {
-        if (c) return c;
+        if (c) { c.tried = Date.now(); return c; }
         throw e;
     }
 }
@@ -55,7 +61,7 @@ async function find(id) {
 const hist = {};
 async function history(r) {
     const c = hist[r.id];
-    if (c && Date.now() - c.at < 1800000) return c.v;
+    if (c && Date.now() - c.at < 43200000) return c.v;
     const d = await get(url("History.php?type=0&l18=" + encodeURIComponent(r.x.l18)));
     const v = d.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-90).map((x) => x.pc);
     hist[r.id] = { at: Date.now(), v };
@@ -78,16 +84,6 @@ export default function handler(request) {
 async function handleRequest(request) {
     const u = new URL(request.url), q = (k) => u.searchParams.get(k) || "";
     try {
-        // تست مرحله‌ای: /api/debug  سپس  /api/debug?parse=1
-        if (u.pathname === "/api/debug") {
-            const start = Date.now();
-            const r = await fetch(url(SRC.main), { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
-            const t = await r.text();
-            const out = { status: r.status, chars: t.length, ms: Date.now() - start };
-            if (q("parse")) out.items = JSON.parse(t).length;
-            else out.head = t.slice(0, 200);
-            return json(out);
-        }
         if (u.pathname === "/api/list") {
             if (q("ids")) {
                 const found = [];
@@ -179,11 +175,11 @@ var span=r.max-r.min,pos=function(v){return span>0?Math.max(0,Math.min(100,(v-r.
 var h='<button id="back">بازگشت</button> <button id="star">'+(on?'حذف از دیده‌بان':'افزودن به دیده‌بان')+'</button><h2>'+esc(r.s)+'<br><span class="mut">'+esc(r.n)+'</span></h2><div class="big">'+num(r.last)+' '+per(p)+'</div><div class="mut">ریال. '+time(d.at)+'</div>';
 if(r.vol)h+='<div class="range"><i style="left:'+pos(r.lo)+'%;width:'+(pos(r.hi)-pos(r.lo))+'%"></i><b style="left:'+pos(r.last)+'%"></b></div><div class="ends"><span>'+num(r.min)+'</span><span>بازه مجاز و نوسان امروز</span><span>'+num(r.max)+'</span></div>';
 h+='<dl>'+[['پایانی',num(r.close)],['دیروز',num(r.prev)],['اولین',num(r.first)],['تعداد',num(r.cnt)],['کمترین',num(r.lo)],['بیشترین',num(r.hi)],['حجم',num(r.vol)],['ارزش',money(r.val)],['EPS',num(r.eps)],['P/E',r.pe?esc(r.pe):'-']].map(function(x){return '<div><dt>'+x[0]+'</dt><dd>'+x[1]+'</dd></div>'}).join('')+'</dl>';
-h+='<table><tr><th>تعداد</th><th>حجم</th><th class="up">خرید</th><th class="dn">فروش</th><th>حجم</th><th>تعداد</th></tr>'+r.ob.map(function(o){return '<tr>'+o.map(function(v){return '<td>'+num(v)+'</td>'}).join('')+'</tr>'}).join('')+'</table><div id="chart">'+($('chart')?$('chart').innerHTML:'')+'</div>';
+h+='<table><tr><th>تعداد</th><th>حجم</th><th class="up">خرید</th><th class="dn">فروش</th><th>حجم</th><th>تعداد</th></tr>'+r.ob.map(function(o){return '<tr>'+o.map(function(v){return '<td>'+num(v)+'</td>'}).join('')+'</tr>'}).join('')+'</table><div id="chart">'+($('chart')?$('chart').innerHTML:'<button id="cb">نمایش نمودار</button>')+'</div>';
 $('page').innerHTML=h;
 $('back').onclick=close;
 $('star').onclick=function(){var w=watch(),i=w.indexOf(id);if(i<0)w.push(id);else w.splice(i,1);try{localStorage.setItem('w',JSON.stringify(w))}catch(e){}detail()};
-if(hist)chart(id)}).catch(function(e){if(hist)$('page').innerHTML='داده دریافت نشد: '+esc(e.message)})}
+var c=$('cb');if(c)c.onclick=function(){c.disabled=true;chart(id)}}).catch(function(e){if(hist)$('page').innerHTML='داده دریافت نشد: '+esc(e.message)})}
 function chart(id){getj('/api/history?id='+id).then(function(d){var v=d.v.filter(Boolean);if(id!==cur||v.length<2)return;
 var a=Math.min.apply(null,v),b=Math.max.apply(null,v),pts=v.map(function(y,i){return (i/(v.length-1)*300).toFixed(1)+','+(110-(y-a)/((b-a)||1)*100).toFixed(1)}).join(' ');
 $('chart').innerHTML='<p class="mut">قیمت پایانی '+num(v.length)+' روز معاملاتی اخیر</p><svg viewBox="0 0 300 120" preserveAspectRatio="none"><polyline fill="none" stroke="var(--ac)" stroke-width="2" points="'+pts+'"/></svg>'}).catch(function(){})}
