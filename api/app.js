@@ -398,6 +398,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 #xover .grid{gap:0 8px}#xover .gauge svg{width:100%;max-width:150px}
 #xlist .row{cursor:pointer}
 #crypto.one>:not(#xlist):not(p),#crypto.one>.head{display:none}
+.pat{align-items:center}#chart svg.mini{width:48px;height:44px;float:right;margin-left:10px}
 </style></head><body>
 <header><b id="hello">دیده‌بان بورس</b><span><small id="at"></small> <button class="tag" id="gear" aria-label="تنظیمات">⚙️</button></span></header>
 <div id="clock"></div><div id="alerts"></div>
@@ -546,8 +547,8 @@ if(t==='w'&&!q){var w=get('w',[]);if(!w.length){$('list').innerHTML='<div class=
 getj(u).then(function(d){if(my!==seq)return;stamp(d.at);$('list').innerHTML='<p class="mut">'+num(d.total)+' نماد</p>'+(d.rows.map(function(r){return row(r)}).join('')||'نمادی پیدا نشد.')}).catch(fail('list'))}
 var fmode='sum';
 function hideValues(){$('fbody').className=get('hide',0)?'hide':''}
-function folio(){hideValues();chips('fmode',[['sum','نمای کلی'],['mix','ترکیب دارایی'],['al','هشدارها']],fmode,function(v){fmode=v;folio()});
-if(fmode==='al')return alerts();
+function folio(){hideValues();chips('fmode',[['sum','نمای کلی'],['mix','ترکیب دارایی'],['al','هشدارها'],['j','ژورنال']],fmode,function(v){fmode=v;folio()});
+if(fmode==='al')return alerts();if(fmode==='j')return journal();
 var m=fmode,pf=get('pf',{}),ids=Object.keys(pf);if(!ids.length){$('fbody').innerHTML='<div class="card">سبد خالی است. در صفحه‌ی هر نماد تعداد و قیمت خرید را ثبت کنید.</div>';return}
 getj('/api/list?ids='+ids.join(',')).then(function(d){if(m!==fmode)return;stamp(d.at);var v=0,c=0,rows=d.rows.filter(function(r){return pf[r.id]});
 rows.forEach(function(r){v+=pf[r.id][0]*r.last;c+=pf[r.id][0]*pf[r.id][1]});
@@ -615,18 +616,91 @@ $('my').innerHTML=form('سبد من','تعداد سهم','قیمت خرید (ر�
 '<div class="card"><b>ماشین‌حساب سربه‌سر</b><div class="form"><input type="number" id="kp" placeholder="قیمت خرید" aria-label="قیمت خرید"><input type="number" id="kq" placeholder="تعداد" aria-label="تعداد"></div><div class="form"><label>کارمزد خرید ٪<input type="number" id="kb" value="0.3712" step="0.001"></label><label>کارمزد فروش ٪<input type="number" id="ks" value="0.88" step="0.001"></label></div><div id="kres"></div><small>نرخ کارمزدها تقریبی است؛ با کارگزاری خود بررسی کنید.</small></div>';
 ['kp','kq','kb','ks'].forEach(function(k){$(k).oninput=calc});
 star();try{E.BackButton.show()}catch(e){}scrollTo(0,0);detail()}
+// تشخیص الگوهای شمعی؛ هر کندل: [اولین، بیشترین، کمترین، پایانی]
+function shape(c){var o=c[0],h=c[1],l=c[2],x=c[3],r=h-l,b=Math.abs(x-o);return{o:o,h:h,l:l,c:x,r:r,b:b,top:Math.max(o,x),bot:Math.min(o,x),up:h-Math.max(o,x),low:Math.min(o,x)-l,g:x>o,d:x<o}}
+function patterns(a){var k=a.filter(function(c){return c[0]>0&&c[1]>0&&c[2]>0&&c[3]>0}).map(shape),out=[],seen={};
+var long=function(c){return c.r>0&&c.b>=c.r*.6},small=function(c){return c.r>0&&c.b<=c.r*.3},mid=function(c){return(c.o+c.c)/2};
+for(var i=k.length-1;i>=Math.max(7,k.length-5);i--){var p=k[i-2],q=k[i-1],z=k[i],ago=k.length-1-i;
+var trend=function(n){return k[i-n].c-k[i-n-5].c},add=function(name,dir,len){if(!seen[name]){seen[name]=1;out.push({name:name,dir:dir,ago:ago,k:k.slice(i-len+1,i+1)})}};
+if(z.r>0){
+if(z.b>=z.r*.9)add('مارابوزو '+(z.g?'صعودی':'نزولی'),z.g?1:-1,1);
+else if(z.b<=z.r*.1)add('دوجی',0,1);
+else if(z.low>=z.b*2&&z.up<=z.r*.15){if(trend(1)<0)add('چکش',1,1);else if(trend(1)>0)add('مرد دارآویز',-1,1)}
+else if(z.up>=z.b*2&&z.low<=z.r*.15){if(trend(1)>0)add('ستاره‌ی دنباله‌دار',-1,1);else if(trend(1)<0)add('چکش وارونه',1,1)}
+else if(small(z)&&z.up>z.b&&z.low>z.b)add('فرفره',0,1)}
+if(trend(2)<0&&q.d&&z.g){
+if(z.o<=q.c&&z.c>=q.o&&z.b>q.b)add('انگلفینگ صعودی',1,2);
+else if(long(q)&&z.top<q.top&&z.bot>q.bot)add('هارامی صعودی',1,2);
+else if(long(q)&&z.o<q.c&&z.c>mid(q)&&z.c<q.o)add('الگوی نفوذی',1,2)}
+if(trend(2)>0&&q.g&&z.d){
+if(z.o>=q.c&&z.c<=q.o&&z.b>q.b)add('انگلفینگ نزولی',-1,2);
+else if(long(q)&&z.top<q.top&&z.bot>q.bot)add('هارامی نزولی',-1,2);
+else if(long(q)&&z.o>q.c&&z.c<mid(q)&&z.c>q.o)add('ابر سیاه',-1,2)}
+if(long(q)&&long(z)){if(q.d&&z.g&&z.o>q.o&&z.l>q.h)add('کیکر صعودی',1,2);if(q.g&&z.d&&z.o<q.o&&z.h<q.l)add('کیکر نزولی',-1,2)}
+if(long(p)&&small(q)){
+if(trend(3)<0&&p.d&&z.g&&q.top<p.c&&z.c>mid(p))add('ستاره‌ی صبحگاهی',1,3);
+if(trend(3)>0&&p.g&&z.d&&q.bot>p.c&&z.c<mid(p))add('ستاره‌ی عصرگاهی',-1,3)}
+if([p,q,z].every(function(c){return c.g&&long(c)})&&q.c>p.c&&z.c>q.c&&q.o>p.o&&q.o<=p.c&&z.o>q.o&&z.o<=q.c)add('سه سرباز سفید',1,3);
+if([p,q,z].every(function(c){return c.d&&long(c)})&&q.c<p.c&&z.c<q.c&&q.o<p.o&&q.o>=p.c&&z.o<q.o&&z.o>=q.c)add('سه کلاغ سیاه',-1,3);
+if(trend(3)<0&&p.d&&long(p)&&q.g&&q.top<p.top&&q.bot>p.bot&&z.g&&z.c>p.o)add('سه‌گانه‌ی داخلی صعودی',1,3);
+if(trend(3)>0&&p.g&&long(p)&&q.d&&q.top<p.top&&q.bot>p.bot&&z.d&&z.c<p.o)add('سه‌گانه‌ی داخلی نزولی',-1,3);
+if(p.g&&q.g&&z.d&&q.l>p.h&&z.o<q.c&&z.o>q.o&&z.c<q.o&&z.c>p.h)add('گپ تاسوکی صعودی',1,3);
+if(p.d&&q.d&&z.g&&q.h<p.l&&z.o>q.c&&z.o<q.o&&z.c>q.o&&z.c<p.l)add('گپ تاسوکی نزولی',-1,3)}
+return out}
+function mini(k){var hi=Math.max.apply(null,k.map(function(c){return c.h})),lo=Math.min.apply(null,k.map(function(c){return c.l})),y=function(v){return 3+(hi-v)/((hi-lo)||1)*38};
+return '<svg class="mini" viewBox="0 0 48 44" aria-hidden="true">'+k.map(function(c,i){var x=24+(i-(k.length-1)/2)*15,col=c.g?'var(--up)':c.d?'var(--dn)':'var(--mut)';
+return '<path stroke="'+col+'" d="M'+x+' '+y(c.h)+'V'+y(c.l)+'"/><rect fill="'+col+'" x="'+(x-5)+'" width="10" y="'+y(c.top)+'" height="'+Math.max(1.5,y(c.bot)-y(c.top))+'"/>'}).join('')+'</svg>'}
+function candles(a){var f=patterns(a);return '<hr><b>الگوهای شمعی ۵ روز معاملاتی اخیر</b>'+(f.map(function(x){return '<div class="line pat"><span>'+mini(x.k)+x.name+'<br><small>'+(x.ago?num(x.ago)+' روز کاری قبل':'آخرین روز')+'</small></span><span class="'+cls(x.dir)+'">'+(x.dir>0?'صعودی':x.dir<0?'نزولی':'خنثی')+'</span></div>'}).join('')||'<div><small>الگویی دیده نشد.</small></div>')+'<small>تشخیص خودکار از روی قیمت پایانی و تعدیل‌نشده است و پیشنهاد خرید یا فروش نیست.</small>'}
+// اندیکاتورها از تاریخچه‌ی روزانه
+function ema(a,n){var k=2/(n+1),e=a[0];return a.map(function(v){return e=v*k+e*(1-k)})}
+function sar(a){var up=a[1][3]>=a[0][3],s=up?a[0][2]:a[0][1],ep=up?a[0][1]:a[0][2],af=.02;
+for(var i=1;i<a.length;i++){var h=a[i][1],l=a[i][2];s+=af*(ep-s);s=up?Math.min(s,a[i-1][2],a[Math.max(0,i-2)][2]):Math.max(s,a[i-1][1],a[Math.max(0,i-2)][1]);
+if(up?l<s:h>s){up=!up;s=ep;ep=up?h:l;af=.02}else if(up?h>ep:l<ep){ep=up?h:l;af=Math.min(.2,af+.02)}}return{v:s,up:up}}
+function indicators(all){var a=all.filter(function(c){return c[1]>0&&c[2]>0&&c[3]>0}),c=a.map(function(x){return x[3]}),n=c.length;if(n<35)return '<hr><small>برای اندیکاتورها دست‌کم ۳۵ روز سابقه لازم است.</small>';
+var last=c[n-1],fast=ema(c,12),slow=ema(c,26),macd=fast.map(function(v,i){return v-slow[i]}),sig=ema(macd,9),m=c.slice(-20),mean=m.reduce(function(x,y){return x+y},0)/20,sd=Math.sqrt(m.reduce(function(x,y){return x+(y-mean)*(y-mean)},0)/20),
+w=a.slice(-14),hh=Math.max.apply(null,w.map(function(x){return x[1]})),ll=Math.min.apply(null,w.map(function(x){return x[2]})),st=hh>ll?(last-ll)/(hh-ll)*100:50,p=sar(a),
+list=[['MACD (۱۲،۲۶،۹)',macd[n-1]>sig[n-1]?1:-1],['میانگین نمایی ۹ و ۲۱',ema(c,9)[n-1]>ema(c,21)[n-1]?1:-1],['پارابولیک سار',p.up?1:-1],['باند بولینگر'+(last>mean+2*sd?' (بالای باند)':last<mean-2*sd?' (زیر باند)':' (داخل باند)'),last>mean+2*sd?-1:last<mean-2*sd?1:0],['استوکاستیک '+num(st),st>80?-1:st<20?1:0]];
+if(n>=50)list.push(['میانگین ۵۰ روزه',last>c.slice(-50).reduce(function(x,y){return x+y},0)/50?1:-1]);
+var score=list.reduce(function(x,y){return x+y[1]},0)/list.length,word=function(v){return v>0?'مثبت':v<0?'منفی':'خنثی'};
+return '<hr><b>اندیکاتورها</b>'+gauge((score+1)/2,'جمع‌بندی: '+word(score>.25?1:score<-.25?-1:0))+list.map(function(x){return '<div class="line"><span>'+x[0]+'</span><span class="'+cls(x[1])+'">'+word(x[1])+'</span></div>'}).join('')}
+// الگوهای نموداری از روی سقف‌ها و کف‌های قیمت پایانی
+function shapes(all){var c=all.map(function(x){return x[3]}).filter(function(v){return v>0}),n=c.length,hi=[],lo=[],out=[];
+for(var i=3;i<n-3;i++){var w=c.slice(i-3,i+4);if(c[i]===Math.max.apply(null,w)&&c[i]>c[i-1])hi.push(i);if(c[i]===Math.min.apply(null,w)&&c[i]<c[i-1])lo.push(i)}
+var near=function(x,y,t){return Math.abs(x/y-1)<=t},last=c[n-1];
+function turn(pk,d){var q=pk.slice(-3),end=q[q.length-1];if(q.length<2||n-end>20)return;var v=q.map(function(i){return c[i]});
+var neck=function(from){var part=c.slice(from,end+1);return d<0?Math.min.apply(null,part):Math.max.apply(null,part)},name,line;
+if(q.length===3&&d*(v[0]-v[1])>v[1]*.03&&d*(v[2]-v[1])>v[1]*.03&&near(v[0],v[2],.04)){name=d<0?'سر و شانه':'سر و شانه‌ی معکوس';line=neck(q[0])}
+else if(q.length===3&&near(v[0],v[2],.03)&&near(v[1],v[2],.03)&&near(neck(q[0]),v[2],.04)===false){name=d<0?'سقف سه‌قلو':'کف سه‌قلو';line=neck(q[0])}
+else{var a=q[q.length-2];if(end-a<7||!near(c[a],c[end],.03)||near(neck(a),c[end],.04))return;name=d<0?'سقف دوقلو':'کف دوقلو';line=neck(a)}
+out.push({name:name,dir:d,done:d<0?last<line:last>line,line:line})}
+turn(hi,-1);turn(lo,1);
+if(hi.length>1&&lo.length>1){var h1=c[hi[hi.length-2]],h2=c[hi[hi.length-1]],l1=c[lo[lo.length-2]],l2=c[lo[lo.length-1]],dh=h2/h1-1,dl=l2/l1-1,flat=function(v){return Math.abs(v)<.02},name='',dir=0;
+if(n-Math.max(hi[hi.length-1],lo[lo.length-1])<=15){
+if(flat(dh)&&flat(dl))name='مستطیل';else if(flat(dh)&&dl>0){name='مثلث صعودی';dir=1}else if(flat(dl)&&dh<0){name='مثلث نزولی';dir=-1}
+else if(dh<=-.02&&dl>=.02)name='مثلث متقارن';else if(dh>=.02&&dl>dh+.02){name='گوه‌ی صعودی';dir=-1}else if(dl<=-.02&&dh<dl-.02){name='گوه‌ی نزولی';dir=1}
+if(name)out.push({name:name,dir:dir})}}
+return '<hr><b>الگوهای نموداری</b>'+(out.map(function(x){return '<div class="line"><span>'+x.name+(x.line?'<br><small>'+(x.done?'خط گردن شکسته شده':'در حال شکل‌گیری')+'؛ خط گردن '+num(x.line)+'</small>':'')+'</span><span class="'+cls(x.dir)+'">'+(x.dir>0?'صعودی':x.dir<0?'نزولی':'خنثی')+'</span></div>'}).join('')||'<div><small>الگوی روشنی دیده نشد.</small></div>')+'<small>تشخیص تقریبی روی حدود ۹۰ روز قیمت تعدیل‌نشده؛ پیشنهاد خرید یا فروش نیست.</small>'}
+// ژورنال معاملات (روی دستگاه کاربر)
+function journal(force){if(!force&&$('jsym'))return;var list=get('jr',[]),total=0,win=0;
+list.forEach(function(t){var g=(t.sell-t.buy)*t.q;total+=g;if(g>0)win++});
+var field=function(id,label,type){return '<input id="'+id+'" type="'+type+'" placeholder="'+label+'" aria-label="'+label+'">'};
+$('fbody').innerHTML='<div class="card"><b>ثبت معامله‌ی بسته‌شده</b><div class="form">'+field('jsym','نماد','text')+field('jq','تعداد','number')+'</div><div class="form">'+field('jb','قیمت خرید (ریال)','number')+field('js','قیمت فروش (ریال)','number')+'</div><div class="form">'+field('jn','دلیل معامله و درسی که گرفتم','text')+'<button id="jadd">ثبت</button></div></div>'+
+(list.length?'<div class="card stats">'+stat(num(list.length),'معامله','')+stat('<span class="n">'+Math.round(win/list.length*100)+'%</span>','معامله‌ی سودده','')+'</div><div class="card">جمع سود/زیان بدون کارمزد: <b class="'+cls(total)+'">'+money(total)+'</b></div>':'')+
+list.map(function(t,i){var g=(t.sell-t.buy)*t.q;return '<div class="card"><div class="head"><b>'+esc(t.s)+'</b><span class="'+cls(g)+'">'+money(g)+'</span></div><small>'+new Date(t.at).toLocaleDateString('fa-IR')+' | '+num(t.q)+' سهم | '+num(t.buy)+' به '+num(t.sell)+'</small>'+(t.note?'<div>'+esc(t.note)+'</div>':'')+'<button class="tag" data-jdel="'+i+'">حذف</button></div>'}).join('')}
 function chart(){var id=cur;$('chart').textContent='…';getj('/api/history?id='+id).then(function(d){if(id!==cur)return;var all=d.v.filter(function(c){return c[3]>0});if(all.length<2){$('chart').textContent='سابقه‌ای نیست.';return}
 var v=all.slice(-60),n=v.length,w=300/n,lo=Math.min.apply(null,v.map(function(c){return c[2]||c[3]})),hi=Math.max.apply(null,v.map(function(c){return c[1]||c[3]})),mv=Math.max.apply(null,v.map(function(c){return c[4]||0}))||1;
 var y=function(p){return 140-(p-lo)/((hi-lo)||1)*135};
 var bars=v.map(function(c,i){var o=c[0]||c[3],cl=c[3],x=i*w,col=cl>=o?'var(--up)':'var(--dn)';return '<path stroke="'+col+'" d="M'+(x+w/2)+' '+y(c[1]||cl)+'V'+y(c[2]||cl)+'"/><rect fill="'+col+'" x="'+(x+w*.15)+'" width="'+w*.7+'" y="'+y(Math.max(o,cl))+'" height="'+Math.max(1,Math.abs(y(o)-y(cl)))+'"/><rect fill="'+col+'" opacity=".4" x="'+(x+w*.15)+'" width="'+w*.7+'" y="'+(190-(c[4]||0)/mv*40)+'" height="'+(c[4]||0)/mv*40+'"/>'}).join('');
 var off=all.length-n,ma=v.map(function(_,i){var j=off+i;return j<19?'':(i*w+w/2)+','+y(all.slice(j-19,j+1).reduce(function(a,c){return a+c[3]},0)/20)}).join(' ');
-$('chart').innerHTML='<small>نمودار روزانه و حجم، '+num(n)+' روز؛ خط نارنجی: میانگین ۲۰ روزه. بالاترین '+num(hi)+'، پایین‌ترین '+num(lo)+'</small><svg viewBox="0 0 300 190" preserveAspectRatio="none">'+bars+'<polyline fill="none" stroke="#e8952f" stroke-width="1.5" points="'+ma+'"/></svg>'+tech(all)}).catch(fail('chart'))}
+$('chart').innerHTML='<small>نمودار روزانه و حجم، '+num(n)+' روز؛ خط نارنجی: میانگین ۲۰ روزه. بالاترین '+num(hi)+'، پایین‌ترین '+num(lo)+'</small><svg viewBox="0 0 300 190" preserveAspectRatio="none">'+bars+'<polyline fill="none" stroke="#e8952f" stroke-width="1.5" points="'+ma+'"/></svg>'+candles(all)+shapes(all)+tech(all)+indicators(all)}).catch(fail('chart'))}
 function banner(){$('alerts').innerHTML=get('alx',[]).filter(function(o){return !o.seen}).map(function(o){return '<div class="card">🔔 <b>'+esc(o.s)+'</b> به قیمت هشدار رسید: '+num(o.price)+' <button class="tag" data-seen="'+o.at+'">دیدم</button></div>'}).join('')}
 function check(){banner();var ids=Object.keys(get('al',{}));if(!ids.length)return;
 getj('/api/list?ids='+ids.join(',')).then(function(d){var al=get('al',{}),old=get('alx',[]),hit=0;d.rows.forEach(function(r){var a=al[r.id];if(a&&((a[0]&&r.last<=a[0])||(a[1]&&r.last>=a[1]))){old.unshift({s:r.s,price:r.last,at:Date.now()+hit});delete al[r.id];hit++}});
 if(hit){put('al',al);put('alx',old.slice(0,30));banner();try{E.HapticFeedback.notificationOccurred('success')}catch(e){}}}).catch(function(){})}
-document.body.addEventListener('click',function(e){var x=e.target.closest('[data-mk],[data-open],#xback,[data-coin],[data-id],[data-sec],[data-go],[data-save],[data-del],[data-seen],#back,#star,#share,#cb,#nsave,#eye,#gear,#dby');if(!x)return;var d=x.dataset;
-if(d.mk){if(d.mk==='crypto')go('crypto');else{t=d.mk;sec='';flt='';$('q').value='';$('list').innerHTML='';go('symbols')}}
+document.body.addEventListener('click',function(e){var x=e.target.closest('#jadd,[data-jdel],[data-mk],[data-open],#xback,[data-coin],[data-id],[data-sec],[data-go],[data-save],[data-del],[data-seen],#back,#star,#share,#cb,#nsave,#eye,#gear,#dby');if(!x)return;var d=x.dataset;
+if(x.id==='jadd'){var t1={s:$('jsym').value.trim(),q:+$('jq').value,buy:+$('jb').value,sell:+$('js').value,note:$('jn').value.trim(),at:Date.now()};if(!(t1.s&&t1.q>0&&t1.buy>0&&t1.sell>0)){x.textContent='همه را پر کنید';return}var jr=get('jr',[]);jr.unshift(t1);put('jr',jr);journal(true)}
+else if(d.jdel){if(x.textContent!=='مطمئنید؟'){x.textContent='مطمئنید؟';return}var jl=get('jr',[]);jl.splice(+d.jdel,1);put('jr',jl);journal(true)}
+else if(d.mk){if(d.mk==='crypto')go('crypto');else{t=d.mk;sec='';flt='';$('q').value='';$('list').innerHTML='';go('symbols')}}
 else if(d.open){xsel=d.open;xy=window.scrollY;try{E.BackButton.show()}catch(e){}coinlist();scrollTo(0,0)}
 else if(x.id==='xback')closecoin();
 else if(d.coin){var cw=get('cw',[]),ci=cw.indexOf(d.coin);if(ci<0)cw.push(d.coin);else cw.splice(ci,1);put('cw',cw);coinlist()}
