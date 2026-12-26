@@ -1,6 +1,6 @@
 export const config = { runtime: "edge", regions: ["fra1"] };
 // دیده‌بان بورس - ورسل (api/app.js) - منبع داده: BrsApi
-const KEY = "BK7LHUpHBCbSVpmp7LkUaxePRU6YZEx7";
+const KEY = process.env.BRS_KEY || "BK7LHUpHBCbSVpmp7LkUaxePRU6YZEx7";
 const BASE = "https://Api.BrsApi.ir/Tsetmc/";
 const SRC = { main: "AllSymbols.php?type=1", bond: "AllSymbols.php?type=4", option: "Option.php?" };
 const url = (p) => BASE + p + "&key=" + KEY;
@@ -78,6 +78,20 @@ const FILTERS = {
     rebound: (x) => N(x.tmin) > 0 && N(x.pmin) > 0 && N(x.pmin) <= N(x.tmin) * 1.01 && N(x.plp) > 0,
     value: (x) => N(x.eps) > 0 && N(x.pe) > 0 && N(x.pe) < 6,
 };
+// سرانه‌ی خرید و فروش حقیقی (حجم)
+const perBuy = (x) => N(x.Buy_CountI) > 0 ? N(x.Buy_I_Volume) / N(x.Buy_CountI) : 0;
+const perSell = (x) => N(x.Sell_CountI) > 0 ? N(x.Sell_I_Volume) / N(x.Sell_CountI) : 0;
+// جمع پنج ردیف دفتر سفارش
+const sum5 = (x, k) => [1, 2, 3, 4, 5].reduce((s, i) => s + N(x[k + i] || 0), 0);
+Object.assign(FILTERS, {
+    spower: (x) => perBuy(x) > 0 && perSell(x) / perBuy(x) >= 2,
+    outmoney: (x) => N(x.Sell_I_Volume) > N(x.Buy_I_Volume),
+    bigbuy: (x) => perBuy(x) * N(x.pc) >= 5e9, // سرانه خرید بالای ۵۰۰ میلیون تومان
+    nearq: (x) => N(x.tmax) > 0 && N(x.pl) >= N(x.tmax) * 0.99 && !FILTERS.qbuy(x),
+    turn: (x) => N(x.plp) > 0 && N(x.pcp) < 0,
+    demand: (x) => sum5(x, "qo") > 0 && sum5(x, "qd") >= 3 * sum5(x, "qo"),
+    volume: (x) => N(x.bvol) > 1 && N(x.tvol) >= 3 * N(x.bvol),
+});
 const pct = (a, b) => (a && b ? ((a - b) / b) * 100 : 0);
 const brief = (r) => ({ id: r.id, s: r.s, n: r.n, last: r.last, p: r.vol ? pct(r.last, r.prev) : 0, val: r.val });
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json;charset=utf-8", "cache-control": "no-store" } });
@@ -172,7 +186,7 @@ function time(a){return 'دریافت: '+new Date(a).toLocaleTimeString('fa-IR')
 function chips(id,items,val,set){var b=$(id);b.innerHTML='';items.forEach(function(x){var e=document.createElement('button');e.textContent=x[1];if(x[0]===val)e.className='on';e.onclick=function(){set(x[0]);draw();load()};b.appendChild(e)})}
 function draw(){
 chips('types',[['stock','سهام'],['fund','صندوق'],['option','اختیار'],['bond','اوراق'],['w','دیده‌بان من']],t,function(v){t=v});
-chips('filters',[['','همه'],['qbuy','صف خرید'],['qsell','صف فروش'],['power','خریدار قوی'],['money','ورود پول حقیقی'],['gap','آخرین بالای پایانی'],['rebound','برگشت از کف'],['value','P/E پایین']],flt,function(v){flt=v});
+chips('filters',[['','همه'],['qbuy','صف خرید'],['qsell','صف فروش'],['nearq','نزدیک صف خرید'],['power','خریدار قوی'],['spower','فروشنده قوی'],['bigbuy','سرانه خرید بالا'],['money','ورود پول حقیقی'],['outmoney','خروج پول حقیقی'],['demand','تقاضای سنگین'],['volume','حجم بالا'],['turn','آخرین مثبت، پایانی منفی'],['gap','آخرین بالای پایانی'],['rebound','برگشت از کف'],['value','P/E پایین']],flt,function(v){flt=v});
 chips('sorts',[['val','بیشترین ارزش'],['up','بیشترین رشد'],['down','بیشترین افت']],sort,function(v){sort=v})}
 var seq=0;
 function load(){
