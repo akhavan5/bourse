@@ -1,5 +1,20 @@
 export const config = { runtime: "edge", regions: ["fra1"] };
 // دیده‌بان بورس - ورسل (api/app.js) - منبع داده: BrsApi
+// ===== تنظیمات (اگر همین نام در Vercel → Environment Variables باشد، آن اولویت دارد) =====
+const CONFIG = {
+    BOT_TOKEN: "",            // توکن همین برنامک بورس در ایتا
+    APP_LINK: "",             // مثل https://eitaa.com/نام_ربات/نام_برنامک
+    PAID: "1",                // «1» = سهمیه و اشتراک؛ تا توکن و ردیس خالی باشند خاموش می‌ماند
+    FREE_DAILY: "3",          // استفاده‌ی رایگان روزانه
+    KV_REST_API_URL: "",      // آدرس REST از Upstash Redis
+    KV_REST_API_TOKEN: "",    // توکن REST از Upstash Redis
+    PAY_PIN: "D21B4E68306EDF0D65CF", // پین آقای پرداخت (آزمایش: sandbox)
+    PAY_CALLBACK: "https://pptsaz.ir", // دامنه‌ی ثبت‌شده در آقای پرداخت (رله)
+    PAY_APP: "bourse",        // نام این برنامه در رله
+    SITE: "",                 // آدرس این برنامه؛ خالی = خودکار
+    EXA_DAILY: "100",         // سقف تقریبی تحلیل روزانه
+};
+const env = (k, d = "") => String(process.env[k] || CONFIG[k] || d).trim();
 const KEY = process.env.BRS_KEY || "BK7LHUpHBCbSVpmp7LkUaxePRU6YZEx7";
 const BASE = "https://Api.BrsApi.ir/Tsetmc/";
 const SRC = { main: "AllSymbols.php?type=1", bond: "AllSymbols.php?type=4", option: "Option.php?" };
@@ -235,7 +250,7 @@ if (!EXA_KEYS.length) EXA_KEYS.push(
 );
 const exaRest = new Map();
 let exaDay = "", exaUsed = 0;
-const EXA_DAILY = Number(process.env.EXA_DAILY) || 100; // سقف تقریبی روزانه در هر نمونه‌ی سرور
+const EXA_DAILY = Number(env("EXA_DAILY")) || 100; // سقف تقریبی روزانه در هر نمونه‌ی سرور
 async function exaDeep(query) {
     const day = new Date().toISOString().slice(0, 10);
     if (day !== exaDay) { exaDay = day; exaUsed = 0; }
@@ -363,19 +378,19 @@ async function hmac(key, msg, usage = "sign", sig) {
     const k = await crypto.subtle.importKey("raw", typeof key === "string" ? e.encode(key) : key, { name: "HMAC", hash: "SHA-256" }, false, [usage]);
     return usage === "sign" ? crypto.subtle.sign("HMAC", k, e.encode(msg)) : crypto.subtle.verify("HMAC", k, sig, e.encode(msg));
 }
-async function validate(raw, token) {
+async function validate(raw, token, maxAge = 3600) {
     const p = new URLSearchParams(raw), hash = p.get("hash") || "";
     if (!token || !/^[0-9a-f]{64}$/i.test(hash)) return null;
     p.delete("hash");
     const text = [...p].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => k + "=" + v).join("\n");
     const sig = Uint8Array.from(hash.match(/../g), (h) => parseInt(h, 16));
     if (!(await hmac(await hmac("WebAppData", token), text, "verify", sig))) return null;
-    if (!(Date.now() / 1000 - Number(p.get("auth_date")) <= 3600)) return null;
+    if (!(Date.now() / 1000 - Number(p.get("auth_date")) <= maxAge)) return null;
     try { return JSON.parse(p.get("user")); } catch { return null; }
 }
 // ورود کاربر و ارسال پیام خوش‌آمدگویی
 async function auth(request) {
-    const token = process.env.BOT_TOKEN, body = await request.json().catch(() => ({}));
+    const token = env("BOT_TOKEN"), body = await request.json().catch(() => ({}));
     const user = await validate(String(body.initData || ""), token);
     if (!user) return json({ error: "unauthorized" }, 401);
     let sent = false;
@@ -399,7 +414,132 @@ export default function handler(request) {
     return handleRequest(new Request(u, request));
 }
 
+// ===== اشتراک و سهمیه‌ی روزانه =====
+// رایگان: فهرست‌ها، صفحه‌ی اول، اطلاعات اولیه‌ی نمادها، کامودیتی جهانی و رمزارز. سهمیه‌دار: فقط مسیرهای زیر
+const METERED = ["/api/ai", "/api/history", "/api/intraday", "/api/holders", "/api/codal", "/api/trades", "/api/ime"];
+const PLANS = [
+    { id: "base", name: "پایه", price: 190000, days: 30, uses: 20 },
+    { id: "pro", name: "حرفه‌ای", price: 340000, days: 30, uses: 50 },
+];
+const FREE_DAILY = () => Number(env("FREE_DAILY", "3")) || 0;
+const redisUrl = () => env("KV_REST_API_URL") || env("UPSTASH_REDIS_REST_URL");
+const redisToken = () => env("KV_REST_API_TOKEN") || env("UPSTASH_REDIS_REST_TOKEN");
+// فقط وقتی PAID=1 و توکن برنامک و ردیس تنظیم شده باشند روشن می‌شود
+const paidOn = () => env("PAID") === "1" && !!(env("BOT_TOKEN") && redisUrl() && redisToken());
+async function redis(...cmd) {
+    const r = await fetch(redisUrl(), { method: "POST", headers: { authorization: "Bearer " + redisToken() }, body: JSON.stringify(cmd), signal: AbortSignal.timeout(6000) });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || d.error) throw new Error("ذخیره‌ساز در دسترس نیست");
+    return d.result;
+}
+const dbGet = async (k) => JSON.parse((await redis("GET", k)) || "null");
+const dbSet = (k, v, ...o) => redis("SET", k, JSON.stringify(v), ...o);
+const tehranDay = () => new Date(Date.now() + 12600000).toISOString().slice(0, 10);
+const active = (sub) => !!(sub && sub.until > Date.now());
+
+// یک واحد مصرف؛ دیدن دوباره‌ی همان مورد در همان روز رایگان است
+async function reserve(uid, item) {
+    const seen = "seen:" + uid + ":" + tehranDay();
+    if (await redis("SISMEMBER", seen, item)) return { done() {}, undo() {} };
+    let key, undo;
+    if (active(await dbGet("sub:" + uid))) {
+        key = "cr:" + uid;
+        if ((await redis("DECR", key)) < 0) { await redis("INCR", key); return null; }
+        undo = () => redis("INCR", key);
+    } else {
+        key = "use:" + uid + ":" + tehranDay();
+        const n = await redis("INCR", key);
+        if (n === 1) await redis("EXPIRE", key, 172800);
+        if (n > FREE_DAILY()) { await redis("DECR", key); return null; }
+        undo = () => redis("DECR", key);
+    }
+    return { undo, done: async () => { await redis("SADD", seen, item); await redis("EXPIRE", seen, 172800); } };
+}
+
+// درگاه آقای پرداخت؛ PAY_CALLBACK و PAY_APP برای رله‌ی دامنه‌ی ثبت‌شده (اختیاری)
+const AP = "https://panel.aqayepardakht.ir";
+const trim = (v) => v.replace(/\/+$/, "");
+async function payApi(path, data, site) {
+    const relay = trim(env("PAY_CALLBACK"));
+    const r = await fetch(relay ? relay + "/api/pay/class-ap/" + path : AP + "/api/v2/" + path, {
+        method: "POST", body: JSON.stringify(data), signal: AbortSignal.timeout(12000),
+        headers: { "content-type": "application/json", accept: "application/json", referer: (relay || site) + "/" },
+    });
+    const d = await r.json().catch(() => null);
+    if (!d) throw new Error("درگاه پرداخت پاسخ نداد");
+    return d;
+}
+async function settle(id, site) {
+    const o = /^[A-F0-9]{16}$/.test(id) && (await dbGet("ord:" + id));
+    if (!o) return false;
+    if (o.paid) return true;
+    if (!(await redis("SET", "lock:" + o.uid, 1, "NX", "EX", 30))) return false;
+    try {
+        const r = await payApi("verify", { pin: env("PAY_PIN"), amount: o.amount, transid: o.transid }, site);
+        const code = String(r.code);
+        if (!((r.status === "success" && code === "1") || code === "2")) return false;
+        if (await redis("SET", "crd:" + o.id, 1, "NX")) { // اعتبار هر سفارش فقط یک بار
+            const sub = await dbGet("sub:" + o.uid), same = active(sub) && sub.planId === o.planId;
+            await redis(same ? "INCRBY" : "SET", "cr:" + o.uid, o.uses);
+            await dbSet("sub:" + o.uid, { planId: o.planId, name: o.name, until: (same ? sub.until : Date.now()) + o.days * 86400000 });
+        }
+        await dbSet("ord:" + o.id, { ...o, paid: true });
+        return true;
+    } finally { await redis("DEL", "lock:" + o.uid).catch(() => {}); }
+}
+const userOf = async (request) => {
+    const u = await validate(request.headers.get("x-init") || "", env("BOT_TOKEN"), 86400);
+    return u && u.id ? String(u.id) : null;
+};
+async function billing(request, u) {
+    const site = trim(env("SITE") || u.origin);
+    if (u.pathname === "/api/pay/back") {
+        const ok = await settle(u.searchParams.get("o") || "", site).catch(() => false);
+        const link = env("APP_LINK"), back = /^https:\/\/eitaa\.com\/[\w\/]+$/.test(link) ? '<p><a href="' + link + '">بازگشت به برنامک</a></p>' : "<p>به ایتا برگردید.</p>";
+        return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:16px/2 Tahoma;text-align:center;padding:40px 16px"><p>' + (ok ? "✅ پرداخت موفق بود و اشتراک فعال شد." : "پرداخت تأیید نشد. اگر مبلغ کم شده، صفحه‌ی اشتراک را در برنامک باز کنید.") + "</p>" + back, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store" } });
+    }
+    const uid = await userOf(request);
+    if (!uid) return json({ error: "اشتراک فقط داخل ایتا در دسترس است" }, 401);
+    if (u.pathname === "/api/buy" && request.method === "POST") {
+        const b = await request.json().catch(() => ({})), plan = PLANS.find((p) => p.id === b.plan);
+        if (!plan) return json({ error: "پلن نامعتبر" }, 400);
+        if (!env("PAY_PIN")) return json({ error: "درگاه پرداخت هنوز تنظیم نشده است" }, 503);
+        const id = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase();
+        const relay = trim(env("PAY_CALLBACK")), test = env("PAY_PIN") === "sandbox";
+        const r = await payApi("create", { pin: env("PAY_PIN"), amount: plan.price, invoice_id: id, description: "اشتراک " + plan.name, callback_method: "GET",
+            callback: relay ? relay + "/api/pay/callback/" + env("PAY_APP", "bourse") + "/" + id : site + "/api/pay/back?o=" + id }, site);
+        if (!(r.status === "success" && /^[\w-]+$/.test(r.transid || ""))) return json({ error: "درگاه پرداخت خطا داد (کد " + r.code + ")" }, 502);
+        await dbSet("ord:" + id, { id, uid, planId: plan.id, name: plan.name, days: plan.days, uses: plan.uses, amount: plan.price, transid: r.transid }, "EX", 2592000);
+        await redis("SET", "pend:" + uid, id, "EX", 86400);
+        return json({ url: relay ? relay + "/api/pay/class-go/" + r.transid + (test ? "?s=1" : "") : AP + "/startpay/" + (test ? "sandbox/" : "") + r.transid });
+    }
+    const pending = await redis("GET", "pend:" + uid);
+    if (pending && (await settle(pending, site).catch(() => false))) await redis("DEL", "pend:" + uid);
+    const sub = await dbGet("sub:" + uid), on = active(sub);
+    return json({ active: on, name: on ? sub.name : "", until: on ? sub.until : 0, left: on ? Math.max(0, Number(await redis("GET", "cr:" + uid)) || 0) : 0,
+        used: Number(await redis("GET", "use:" + uid + ":" + tehranDay())) || 0, limit: FREE_DAILY(), plans: PLANS });
+}
+
 async function handleRequest(request) {
+    const u = new URL(request.url), billingPath = ["/api/me", "/api/buy", "/api/pay/back"].includes(u.pathname);
+    if (!billingPath && !METERED.includes(u.pathname)) return route(request);
+    if (!paidOn()) return billingPath ? json({ error: "اشتراک فعال نیست" }, 404) : route(request);
+    try {
+        if (billingPath) return await billing(request, u);
+        const uid = await userOf(request);
+        if (!uid) return json({ error: "این بخش فقط داخل ایتا در دسترس است" }, 401);
+        const ticket = await reserve(uid, u.pathname + "?" + ["id", "k", "a"].map((k) => u.searchParams.get(k) || "").join("|"));
+        if (!ticket) return json({ error: "سهمیه‌ی شما تمام شده است" }, 402);
+        const res = await route(request);
+        if (res.ok) await ticket.done(); else await ticket.undo(); // درخواست ناموفق از سهمیه کم نمی‌شود
+        res.headers.set("cache-control", "no-store"); // پاسخ سهمیه‌دار نباید در CDN بماند
+        return res;
+    } catch (e) {
+        return json({ error: String((e && e.message) || e) }, 502);
+    }
+}
+
+async function route(request) {
     const u = new URL(request.url), q = (k) => u.searchParams.get(k) || "";
     try {
         if (u.pathname === "/api/auth" && request.method === "POST") return await auth(request);
@@ -562,7 +702,7 @@ async function handleRequest(request) {
     } catch (e) {
         return json({ error: String((e && e.message) || e) }, 502);
     }
-    const link = String(process.env.APP_LINK || "");
+    const link = String(env("APP_LINK"));
     const safe = /^https:\/\/eitaa\.com\/[\w\/]+$/.test(link) ? link : "";
     return new Response(HTML.replace("__APP_LINK__", safe), { headers: {
         "content-type": "text/html;charset=utf-8",
@@ -650,6 +790,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 #xlist .row{cursor:pointer}
 #crypto.one>:not(#xlist):not(p),#crypto.one>.bar,#crypto.one>.head{display:none}
 .pat{align-items:center}
+#pay{position:fixed;inset:0;z-index:60;background:#0009;display:flex;align-items:flex-end;justify-content:center}#pay .sheet{background:var(--pn);width:100%;max-width:560px;max-height:85vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px;display:grid;gap:10px}#pay .sheet button{border:1px solid var(--ln);border-radius:14px;padding:12px;background:var(--bg)}#pay .sheet .buy{font-weight:800;border-color:var(--ac)}
 .aicard{border:1.5px solid transparent;background:linear-gradient(var(--pn),var(--pn)) padding-box,linear-gradient(120deg,#d946ef,#6366f1 50%,#22d3ee) border-box}.aitop{display:flex;align-items:center;gap:10px}.aitop b{display:block;font-size:15px}.aitop small{color:var(--mut)}.aiorb{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:14px;font-size:22px;color:#fff;background:linear-gradient(135deg,#d946ef,#6366f1 55%,#22d3ee)}.aitags{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.aitags span{font-size:11px;border-radius:20px;padding:4px 10px;background:color-mix(in srgb,#6366f1 14%,transparent)}.aicard .aibtn{width:100%;border:0;border-radius:14px;padding:12px;font-weight:800;color:#fff;background:linear-gradient(120deg,#d946ef,#6366f1 50%,#0ea5e9)}.aihint{display:block;text-align:center;margin-top:8px;color:var(--mut)}.aiwait{display:grid;gap:8px;margin-top:14px}.aiwait i{height:12px;border-radius:8px;background:linear-gradient(90deg,var(--ln),color-mix(in srgb,#6366f1 45%,transparent),var(--ln));background-size:200% 100%;animation:aish 1.4s linear infinite}.aiwait i:nth-child(2){width:85%}.aiwait i:nth-child(3){width:92%}.aiwait i:nth-child(4){width:60%}@keyframes aish{to{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.aiwait i{animation:none}}
 .ailead{background:color-mix(in srgb,var(--ac) 12%,transparent);border-radius:12px;padding:10px 12px;line-height:1.9;font-weight:700}.aih{display:flex;align-items:center;gap:8px;margin:16px 0 8px;font-size:14px}.aih:before{content:'';width:4px;height:16px;border-radius:4px;background:var(--ac)}.ailist{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ailist li{background:var(--bg);border-radius:12px;padding:8px 12px;line-height:1.9;font-size:13px}.aip{line-height:1.9;font-size:13px}.ailead em,.ailist em,.aip em{font-style:normal;font-weight:800;color:var(--ac)}.ainote{display:block;margin-top:12px;color:var(--mut)}
 .seg{display:flex;gap:4px;background:var(--bg);border-radius:14px;padding:4px;margin:10px 0}.seg button{flex:1;border:0;background:transparent;border-radius:11px;padding:6px 2px;font-size:11px;font-weight:700;color:var(--mut)}.seg i{display:block;font-style:normal;font-size:20px}.seg button[aria-pressed=true]{background:var(--ac);color:#fff}
@@ -696,6 +837,13 @@ function cls(p){return p>0?'up':p<0?'dn':''}
 function per(p){return '<span class="n '+cls(p)+'">'+(p>0?'+':'')+p.toFixed(2)+'%</span>'}
 function get(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
 function put(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+var _f=window.fetch;window.fetch=function(u,o){var mine=typeof u==='string'&&u.indexOf('/api/')===0;if(mine&&E){o=o||{};o.headers=Object.assign({},o.headers||{},{'x-init':E.initData})}return _f.call(window,u,o).then(function(r){if(mine&&r.status===402)plans();return r})};
+function plans(){var box=$('pay');if(!box){box=document.createElement('div');box.id='pay';document.body.appendChild(box)}
+box.hidden=false;box.innerHTML='<div class="sheet">در حال دریافت…</div>';box.onclick=function(e){if(e.target===box||e.target.id==='px')box.hidden=true};
+var close='<button id="px">بستن</button>',show=function(h){box.innerHTML='<div class="sheet">'+h+close+'</div>'};
+getj('/api/me').then(function(d){show('<b>⭐ '+(d.active?'اشتراک '+d.name+' تا '+new Date(d.until).toLocaleDateString('fa-IR'):'نسخه‌ی رایگان')+'</b><p>'+(d.active?'باقی‌مانده: '+num(d.left):'امروز '+num(d.used)+' از '+num(d.limit)+' استفاده‌ی رایگان')+'</p><small>سهمیه برای تحلیل هوش مصنوعی، نمودارها، بورس کالا، کدال، سهامداران و ریزمعاملات است. فهرست‌ها و اطلاعات اولیه رایگان‌اند.</small>'+d.plans.map(function(p){return '<button class="buy" data-plan="'+p.id+'">'+p.name+' | '+num(p.uses)+' استفاده | '+num(p.price)+' تومان / '+num(p.days)+' روز</button>'}).join(''));
+[].forEach.call(box.querySelectorAll('.buy'),function(b){b.onclick=function(){b.disabled=true;fetch('/api/buy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan:b.getAttribute('data-plan')})}).then(function(r){return r.json()}).then(function(j){if(!j.url)throw new Error(j.error||'خطا');
+show('<p>بعد از پرداخت به برنامک برگردید.</p><button class="buy" id="gw">رفتن به درگاه پرداخت</button><button class="buy" id="ck">پرداخت کردم، بررسی کن</button>');$('gw').onclick=function(){try{E.openLink(j.url)}catch(e){window.open(j.url,'_blank')}};$('ck').onclick=plans}).catch(function(e){show('<p>'+esc(e.message)+'</p>')})}})}).catch(function(e){show('<p>'+esc(e.message)+'</p>')})}
 function getj(u){return fetch(u).then(function(r){return r.json()}).then(function(d){if(d.error)throw new Error(d.error);return d})}
 function fail(id){return function(e){$(id).textContent='داده دریافت نشد: '+e.message}}
 function stamp(a){$('at').textContent='دریافت: '+new Date(a).toLocaleTimeString('fa-IR')}
@@ -787,7 +935,7 @@ return '<details class="card" data-k="'+esc(key)+'"'+(imOpen[key]?' open':'')+'>
 r.info.concat(r.val?[['ارزش معاملات',{m:r.val}]]:[]).map(function(x){var v=x[1];return '<div class="line"><span>'+x[0]+'</span><span>'+(v===null||v===undefined?'-':v.m?money(v.m):typeof v==='number'?num(v):esc(v))+'</span></div>'}).join('')+
 (r.book&&r.book.some(function(o){return o[1]||o[2]})?'<table><tr><th>حجم</th><th>خرید</th><th>فروش</th><th>حجم</th></tr>'+r.book.map(function(o){return '<tr>'+o.map(function(v){return '<td>'+cell(v)+'</td>'}).join('')+'</tr>'}).join('')+'</table>':'')+'</details>'}).join('')||'<div class="card">موردی نیست.</div>');
 [].forEach.call($('imelist').querySelectorAll('details'),function(e){e.ontoggle=function(){imOpen[e.getAttribute('data-k')]=e.open}})}
-function ime(){chips('imek',[['cert','گواهی سپرده'],['fund','صندوق کالایی'],['future','آتی'],['option','اختیار'],['physical','فیزیکی']],imKind,function(v){imKind=v;imedraw();ime()});var k=imKind;if(Date.now()-(imAt[k]||0)<60000){if(!$('imelist').innerHTML)imedraw();return}imAt[k]=Date.now();if(!imData[k])imedraw();getj('/api/ime?k='+k).then(function(d){imData[k]=d;if(k===imKind)imedraw()}).catch(function(e){imAt[k]=0;if(k===imKind&&!imData[k])$('imelist').textContent='داده دریافت نشد: '+e.message})}
+function ime(){chips('imek',[['cert','گواهی سپرده'],['fund','صندوق کالایی'],['future','آتی'],['option','اختیار'],['physical','فیزیکی']],imKind,function(v){imKind=v;if(!imData[v])imAt[v]=0;imedraw();ime()});var k=imKind;if(Date.now()-(imAt[k]||0)<60000){if(!$('imelist').innerHTML)imedraw();return}imAt[k]=Date.now();if(!imData[k])imedraw();getj('/api/ime?k='+k).then(function(d){imData[k]=d;if(k===imKind)imedraw()}).catch(function(e){imAt[k]=/سهمیه|ایتا/.test(e.message)?Infinity:0;if(k===imKind&&!imData[k])$('imelist').textContent='داده دریافت نشد: '+e.message})}
 var aiData={};
 function aiInner(kind,arg,title){var d=aiData[kind+'|'+arg],btn=function(l){return '<button class="aibtn" data-ai="'+esc(kind+'|'+arg+'|'+title)+'">✨ '+l+'</button>'};
 var top='<div class="aitop"><span class="aiorb">✦</span><div><b>تحلیل هوش مصنوعی</b><small>'+title+'</small></div></div>';
@@ -813,7 +961,7 @@ aiData[key]={wait:1};paint();getj('/api/ai?k='+kind+'&a='+encodeURIComponent(arg
 function overview(){expiry();indexcards();commo();getj('/api/overview').then(function(d){stamp(d.at);
 var m=$('market'),keep=[].map.call(m.querySelectorAll('.tape,.gold'),function(e){return e.scrollLeft});
 m.innerHTML=tape(d.top)+summary(d)+aiBox('market','','خبرهای امروز بورس')+goldfunds(d.gold)+
-'<div class="act"><button data-go="symbols">تحلیل تک سهم<small>تابلوخوانی یک نماد</small></button><button data-go="compare">مقایسه‌ی صنعت<small>امتیاز نمادها کنار هم</small></button><button data-go="folio">سبد من<small>سود، زیان و ترکیب صنایع</small></button><button data-go="ime">بورس کالا<small>گواهی، صندوق، آتی، اختیار و فیزیکی</small></button></div>'+
+'<div class="act"><button data-go="symbols">تحلیل تک سهم<small>تابلوخوانی یک نماد</small></button><button data-go="compare">مقایسه‌ی صنعت<small>امتیاز نمادها کنار هم</small></button><button data-go="folio">سبد من<small>سود، زیان و ترکیب صنایع</small></button><button onclick="plans()">⭐ اشتراک<small>سهمیه و خرید</small></button><button data-go="ime">بورس کالا<small>گواهی، صندوق، آتی، اختیار و فیزیکی</small></button></div>'+
 breadth(d)+queues(d)+'<div class="card">'+gauge(d.dem+d.sup?d.dem/(d.dem+d.sup):.5,'سهم سفارش خرید از کل سفارش‌ها')+'</div><div class="card stats">'+stat(num(d.above),'آخرین بالای پایانی','up')+stat(num(d.below),'آخرین زیر پایانی','dn')+stat((d.bc&&d.sv&&d.sc?(d.bv/d.bc)/(d.sv/d.sc):0).toFixed(2),'قدرت خریدار حقیقی','')+stat(money(d.flow),'ورود پول حقیقی',cls(d.flow))+'</div>'+
 groups(d.groups)+'<div class="card"><b>نقشه‌ی بازار</b>'+tree(d.map)+'</div>'+hist(d.dist)+'<p><b>۱۰ سهم برتر امروز از نظر ارزش معاملات</b></p>'+d.top.map(function(r){return row(r)}).join('')+'<div id="commod">'+commocard()+'</div>'+aiBox('world','','خبرهای طلا، فلزات و نفت')+'<div id="expiry">'+excard()+'</div>';
 [].forEach.call(m.querySelectorAll('.tape,.gold'),function(e,i){e.scrollLeft=keep[i]||0})}).catch(fail('market'))}
