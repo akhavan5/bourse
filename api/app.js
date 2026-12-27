@@ -2,8 +2,8 @@ export const config = { runtime: "edge", regions: ["fra1"] };
 // دیده‌بان بورس - ورسل (api/app.js) - منبع داده: BrsApi
 // ===== تنظیمات (اگر همین نام در Vercel → Environment Variables باشد، آن اولویت دارد) =====
 const CONFIG = {
-    BOT_TOKEN: "",            // توکن همین برنامک بورس در ایتا
-    APP_LINK: "",             // مثل https://eitaa.com/نام_ربات/نام_برنامک
+    BOT_TOKEN: "80644388:ajtHqEO&#O-xpdACdyhXB-g6DuAr0skp-ATsK&BPuaF-I$3VrTZeR1-6ln*AqYD9^-WeCEj7LzN2-DMf/PbluMo-54L73ccOsN-MoKZhsNJRa-XvT0,L2FA8-WhE(VXfI9z-yb1So9)T6[-iG8vjB1XGC-nvuQ$5H5r{-#P!C7I{t8B-b2vtgq3*og-QXmkYU[98g-DxHGwR9mW?-b%3O",            // توکن همین برنامک بورس در ایتا
+    APP_LINK: "https://eitaa.com/sooznbaran_app/bourse",             // مثل https://eitaa.com/نام_ربات/نام_برنامک
     PAID: "1",                // «1» = سهمیه و اشتراک؛ تا توکن و ردیس خالی باشند خاموش می‌ماند
     FREE_DAILY: "3",          // استفاده‌ی رایگان روزانه
     KV_REST_API_URL: "",      // آدرس REST از Upstash Redis
