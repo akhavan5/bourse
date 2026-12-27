@@ -288,6 +288,39 @@ async function aiQuery(kind, arg) {
     return null;
 }
 
+// ===== گزارش بازار از تابلوی لحظه‌ای =====
+async function report() {
+    const n = (v) => Number(v) || 0;
+    const [main, option, index] = await Promise.all([market("main"), market("option").catch(() => null), indexes().catch(() => ({ rows: [] }))]);
+    const stocks = main.rows.filter((r) => !r.fund && r.sec && n(r.vol) > 0);
+    let pos = 0, neg = 0, value = 0, flow = 0, buyQ = 0, sellQ = 0;
+    const secs = new Map(), list = [];
+    for (const r of stocks) {
+        const x = r.x, f = (n(x.Buy_I_Volume) - n(x.Sell_I_Volume)) * n(x.pc);
+        if (r.last > r.prev) pos++; else if (r.last < r.prev) neg++;
+        value += n(r.val); flow += f;
+        secs.set(r.sec, (secs.get(r.sec) || 0) + f);
+        // صف: بهترین سفارش روی سقف یا کف دامنه باشد و طرف مقابل خالی
+        const qb = n(x.pd1) && n(x.pd1) >= n(x.tmax) && !n(x.qo1) ? n(x.qd1) * n(x.pd1) : 0;
+        const qs = n(x.po1) && n(x.po1) <= n(x.tmin) && !n(x.qd1) ? n(x.qo1) * n(x.po1) : 0;
+        buyQ += qb; sellQ += qs;
+        list.push({ id: r.id, s: r.s, f, qb, qs });
+    }
+    const top = (arr, key, sign = 1) => arr.filter((a) => a[key] * sign > 0).sort((a, b) => (b[key] - a[key]) * sign).slice(0, 3).map((a) => ({ id: a.id, s: a.s, v: Math.abs(a[key]) }));
+    const industries = [...secs].map(([s, f]) => ({ s, f }));
+    let options = null;
+    if (option) {
+        options = { call: { value: 0, flow: 0, oi: 0 }, put: { value: 0, flow: 0, oi: 0 } };
+        for (const { x, val } of option.rows) {
+            const o = options[x.type === "call" ? "call" : "put"];
+            o.value += n(val); o.oi += n(x.interest_open);
+            o.flow += (n(x.Buy_I_Volume) - n(x.Sell_I_Volume)) * n(x.pc) * n(x.size_contract);
+        }
+    }
+    return { at: main.at, index: index.rows, pos, neg, value, flow, buyQ, sellQ, qb: top(list, "qb")[0] || null, qs: top(list, "qs")[0] || null,
+        in: top(list, "f"), out: top(list, "f", -1), secIn: top(industries, "f"), secOut: top(industries, "f", -1), options };
+}
+
 // ارز دیجیتال: CoinLore (بدون کلید)، کش یک دقیقه‌ای
 let coins;
 async function crypto100() {
@@ -682,6 +715,7 @@ async function route(request) {
             res.headers.set("cache-control", "public, max-age=0, s-maxage=3600");
             return res;
         }
+        if (u.pathname === "/api/report") return json(await report());
         if (u.pathname === "/api/index") return json(await indexes());
         if (u.pathname === "/api/extra") {
             const f = await find(q("id"));
@@ -817,6 +851,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 <div id="list"></div></main>
 <main id="folio" hidden><div class="bar" id="fmode"></div><button class="tag" id="eye">👁 نمایش یا مخفی‌کردن مبالغ</button><div id="fbody"></div></main>
 <main id="radar" hidden><div class="bar" id="rmode"></div><div id="events"></div><div id="tops"></div></main>
+<main id="report" hidden></main>
 <main id="ime" hidden><div class="bar" id="imek"></div><input id="imeq" type="search" placeholder="جستجو در بورس کالا" aria-label="جستجو در بورس کالا"><div id="imelist"></div></main>
 <main id="compare" hidden><input id="cq" type="search" placeholder="نماد را بنویسید تا با هم‌صنعت‌ها مقایسه شود"><select id="csec" aria-label="صنعت"></select>
 <p class="mut">امتیاز تابلو از تغییر قیمت، قدرت خریدار، حجم و P/E امروز ساخته می‌شود و پیشنهاد خرید نیست.</p><div class="card scroll" id="ctable"></div></main>
@@ -876,8 +911,8 @@ if(sec)f.unshift(['sec','✕ '+sec]);
 chips('filters',f,flt,pick(function(v){if(v==='sec')sec='';else flt=v}));
 chips('sorts',[['val','بیشترین ارزش'],['up','بیشترین رشد'],['down','بیشترین افت']],sort,pick(function(v){sort=v}))}
 function go(v){tab=v;cur='';xsel='';try{E.BackButton.hide()}catch(e){}show(v);draw();load();scrollTo(0,0)}
-function show(v){['market','symbols','radar','compare','folio','crypto','ime','page'].forEach(function(i){$(i).hidden=i!==v})}
-function load(){if(cur)return detail();if(tab==='market')overview();else if(tab==='folio')folio();else if(tab==='compare')compare();else if(tab==='radar')radar();else if(tab==='crypto')crypto();else if(tab==='ime')ime();else list()}
+function show(v){['market','symbols','radar','compare','folio','crypto','ime','report','page'].forEach(function(i){$(i).hidden=i!==v})}
+function load(){if(cur)return detail();if(tab==='market')overview();else if(tab==='folio')folio();else if(tab==='compare')compare();else if(tab==='radar')radar();else if(tab==='crypto')crypto();else if(tab==='ime')ime();else if(tab==='report')reportpage();else list()}
 // نقشه‌ی درختی: مساحت هر خانه متناسب با ارزش معاملات
 function split(a,x,y,w,h,out){if(a.length<2){if(a[0])out.push([a[0],x,y,w,h]);return out}
 var sum=a.reduce(function(t,i){return t+i.val},0),i=0,acc=0;while(i<a.length-1&&acc<sum/2)acc+=a[i++].val;var f=sum?acc/sum:.5;
@@ -963,10 +998,24 @@ function aiBox(kind,arg,title){return '<div class="card aicard" id="ai-'+kind+'"
 function askai(spec){var p=spec.split('|'),kind=p[0],arg=p[1],title=p[2],key=kind+'|'+arg;
 var paint=function(){var e=$('ai-'+kind);if(e&&e.getAttribute('data-k')===key)e.innerHTML=aiInner(kind,arg,title)};
 aiData[key]={wait:1};paint();getj('/api/ai?k='+kind+'&a='+encodeURIComponent(arg)).then(function(d){aiData[key]=d;paint()}).catch(function(e){aiData[key]={err:e.message||'دریافت نشد'};paint()})}
+var rp=null;
+function rpMood(d){return d.pos>d.neg*1.3?'🟢 بازار سبز':d.neg>d.pos*1.3?'🔴 بازار قرمز':'🟡 بازار متعادل'}
+function reportpage(){if(!rp)$('report').innerHTML='<div class="card">در حال تهیه‌ی گزارش…</div>';getj('/api/report').then(function(d){rp=d;stamp(d.at);
+var line=function(l,v){return '<div class="line"><span>'+l+'</span><span>'+v+'</span></div>'},net=function(v){return '<span class="'+cls(v)+'">'+money(Math.abs(v))+(v>0?' ورود':v<0?' خروج':'')+'</span>'};
+var sym=function(x){return x?'<button class="tag" data-id="'+esc(x.id)+'">'+esc(x.s)+'</button> '+money(x.v):'-'};
+var two=function(title,a,b,isSym){var col=function(h,l,c){return '<div><b class="'+c+'">'+h+'</b>'+(l.map(function(x){return '<div class="line" style="display:block">'+(isSym?'<button class="tag" data-id="'+esc(x.id)+'">'+esc(x.s)+'</button>':'<span>'+esc(x.s)+'</span>')+'<br><small>'+money(x.v)+'</small></div>'}).join('')||'<p><small>موردی نیست</small></p>')+'</div>'};
+return '<div class="card"><b>'+title+'</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">'+col('🟢 ورود',a,'up')+col('🔴 خروج',b,'dn')+'</div></div>'};
+var i=d.index[0],total=d.pos+d.neg||1,o=d.options;
+$('report').innerHTML='<div class="card"><b style="font-size:16px">'+rpMood(d)+'</b>'+(i?'<p>شاخص کل '+num(i.v)+' '+per(i.v-i.c?i.c/(i.v-i.c)*100:0)+(i.ew?' | هم‌وزن '+per(i.ew-i.ewc?i.ewc/(i.ew-i.ewc)*100:0):'')+'</p>':'')+
+'<div class="ratio"><div class="b" style="flex:'+(d.pos||1)+'">'+num(d.pos)+' مثبت</div><div class="s" style="flex:'+(d.neg||1)+'">'+num(d.neg)+' منفی</div></div>'+line('ارزش معاملات سهام',money(d.value))+line('خالص پول حقیقی',net(d.flow))+line('ارزش صف خرید',money(d.buyQ))+line('ارزش صف فروش',money(d.sellQ))+line('سنگین‌ترین صف خرید',sym(d.qb))+line('سنگین‌ترین صف فروش',sym(d.qs))+'</div>'+
+two('💰 پول حقیقی در نمادها',d.in,d.out,true)+two('🏭 پول حقیقی در صنایع',d.secIn,d.secOut,false)+
+(o?'<div class="card"><b>🎯 بازار اختیار</b><table><tr><th></th><th>کال</th><th>پوت</th></tr><tr><td>ارزش معاملات</td><td>'+money(o.call.value)+'</td><td>'+money(o.put.value)+'</td></tr><tr><td>پول حقیقی</td><td>'+net(o.call.flow)+'</td><td>'+net(o.put.flow)+'</td></tr><tr><td>موقعیت باز</td><td>'+count(o.call.oi)+'</td><td>'+count(o.put.oi)+'</td></tr></table></div>':'')+
+'<div class="act"><button class="wide" id="rpshare">ارسال گزارش در ایتا</button></div>';
+$('rpshare').onclick=function(){var names=function(l){return l.map(function(x){return x.s}).join('، ')||'-'},text=rpMood(rp)+'\n'+num(rp.pos)+' مثبت، '+num(rp.neg)+' منفی\nخالص پول حقیقی: '+(rp.flow>0?'ورود':'خروج')+'\nبیشترین ورود: '+names(rp.in)+'\nبیشترین خروج: '+names(rp.out),url='https://eitaa.com/share/url?url='+encodeURIComponent(APP||location.origin)+'&text='+encodeURIComponent(text);if(E){try{E.openEitaaLink(url)}catch(e){}}else window.open(url,'_blank','noopener')}}).catch(function(e){if(!rp)$('report').innerHTML='<div class="card">گزارش دریافت نشد.</div>'})}
 function overview(){expiry();indexcards();commo();getj('/api/overview').then(function(d){stamp(d.at);
 var m=$('market'),keep=[].map.call(m.querySelectorAll('.tape,.gold'),function(e){return e.scrollLeft});
 m.innerHTML=tape(d.top)+summary(d)+aiBox('market','','خبرهای امروز بورس')+goldfunds(d.gold)+
-'<div class="act"><button data-go="symbols">تحلیل تک سهم<small>تابلوخوانی یک نماد</small></button><button data-go="compare">مقایسه‌ی صنعت<small>امتیاز نمادها کنار هم</small></button><button onclick="plans()">⭐ اشتراک<small>سهمیه و خرید</small></button><button data-go="ime">بورس کالا<small>گواهی، صندوق، آتی، اختیار و فیزیکی</small></button></div>'+
+'<div class="act"><button data-go="symbols">تحلیل تک سهم<small>تابلوخوانی یک نماد</small></button><button data-go="compare">مقایسه‌ی صنعت<small>امتیاز نمادها کنار هم</small></button><button onclick="plans()">⭐ اشتراک<small>سهمیه و خرید</small></button><button class="wide" data-go="report">📋 گزارش بازار<small>پول حقیقی، صف‌ها، صنایع و اختیار در یک نگاه</small></button><button data-go="ime">بورس کالا<small>گواهی، صندوق، آتی، اختیار و فیزیکی</small></button></div>'+
 breadth(d)+queues(d)+'<div class="card">'+gauge(d.dem+d.sup?d.dem/(d.dem+d.sup):.5,'سهم سفارش خرید از کل سفارش‌ها')+'</div><div class="card stats">'+stat(num(d.above),'آخرین بالای پایانی','up')+stat(num(d.below),'آخرین زیر پایانی','dn')+stat((d.bc&&d.sv&&d.sc?(d.bv/d.bc)/(d.sv/d.sc):0).toFixed(2),'قدرت خریدار حقیقی','')+stat(money(d.flow),'ورود پول حقیقی',cls(d.flow))+'</div>'+
 groups(d.groups)+'<div class="card"><b>نقشه‌ی بازار</b>'+tree(d.map)+'</div>'+hist(d.dist)+'<p><b>۱۰ سهم برتر امروز از نظر ارزش معاملات</b></p>'+d.top.map(function(r){return row(r)}).join('')+'<div id="commod">'+commocard()+'</div>'+aiBox('world','','خبرهای طلا، فلزات و نفت')+'<div id="expiry">'+excard()+'</div>';
 [].forEach.call(m.querySelectorAll('.tape,.gold'),function(e,i){e.scrollLeft=keep[i]||0})}).catch(fail('market'))}
