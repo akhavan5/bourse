@@ -388,9 +388,9 @@ nav{background:var(--pn);border:1px solid var(--ln);box-shadow:0 8px 24px #0005}
 .quote{background:color-mix(in srgb,var(--mut) 10%,var(--pn))}.quote.up,.quote.dn{color:var(--ink);border-color:currentColor}
 .quote.up{background:color-mix(in srgb,var(--up) 14%,var(--pn));border-color:var(--up)}.quote.dn{background:color-mix(in srgb,var(--dn) 14%,var(--pn));border-color:var(--dn)}
 .quote .tiles>div{background:var(--pn)}
-#page[data-t=p] [data-p]:not([data-p=p]),#page[data-t=b] [data-p]:not([data-p=b]),#page[data-t=o] [data-p]:not([data-p=o]),#page[data-t=m] [data-p]:not([data-p=m]){display:none}
+#page[data-t=p] [data-p]:not([data-p=p]),#page[data-t=c] [data-p]:not([data-p=c]),#page[data-t=m] [data-p]:not([data-p=m]){display:none}
 .prices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.prices b{display:block}.prices .n{font-size:13px}
-.book th{color:#fff;background:var(--up);padding:6px 2px}.book th:nth-child(n+4){background:var(--dn)}.book tr:nth-child(even){background:var(--bg)}
+.ob{display:grid;grid-template-columns:1fr 1fr;gap:3px 6px;margin-top:8px;font-size:12px}.ob>div{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:5px 8px;border-radius:8px}.ob .h{color:var(--mut);padding-block:0;font-size:11px}.ob .b{--c:var(--up);--to:right}.ob .s{--c:var(--dn);--to:left}.ob .b:not(.h),.ob .s:not(.h){background:linear-gradient(to var(--to),color-mix(in srgb,var(--c) 18%,transparent) var(--w),transparent var(--w))}.ob .price{color:var(--c);font-weight:800}.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;text-align:center}.trio>div{background:var(--bg);border-radius:12px;padding:8px 4px}.trio b{display:block;font-size:12px}
 .top table{margin-top:8px}.top td{padding:6px 2px}.top tr{cursor:pointer}
 nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 .fav{width:40px;height:40px;padding:0;color:var(--ac);font-size:18px}
@@ -421,7 +421,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 <div id="xover"></div>
 <div class="card head"><span>نرخ تتر <small id="xsrc"></small></span><b id="xrate">…</b></div>
 <div id="xlist">در حال دریافت…</div><p><small>قیمت ارزها و آمار بازار: CoinLore؛ نرخ تتر: نوبیتکس</small></p></main>
-<main id="page" hidden><button id="back">بازگشت</button> <button id="star"></button> <button id="share">اشتراک‌گذاری</button><div class="bar" id="ptabs"></div><div id="info"></div><div class="card" id="chart" data-p="p"></div><div class="card" id="peers" data-p="p"></div><div id="my" data-p="m"></div></main>
+<main id="page" hidden><button id="back">بازگشت</button> <button id="star"></button> <button id="share">اشتراک‌گذاری</button><div class="bar" id="ptabs"></div><div id="info"></div><div class="card" id="chart" data-p="c"></div><div class="card" id="peers" data-p="p"></div><div id="my" data-p="m"></div></main>
 <p><small>داده‌ها با تأخیر دریافت می‌شوند و این برنامه توصیه‌ی خرید یا فروش نیست.</small></p>
 <nav id="nav"></nav>
 <script>
@@ -563,14 +563,13 @@ function star(){$('star').textContent=get('w',[]).indexOf(cur)<0?'☆ افزود
 function detail(){var id=cur;getj('/api/symbol?id='+id).then(function(d){if(id!==cur)return;var r=d.r,p=r.vol&&r.prev?(r.last-r.prev)/r.prev*100:0;stamp(d.at);if(peersFor!==id){peersFor=id;peers(id,r.sec)}
 var pb=r.bc>0?r.bi/r.bc:0,ps=r.sc>0?r.si/r.sc:0,pow=ps?pb/ps:0;
 $('info').innerHTML=quote(r,p)+prices(r,p)+range(r)+
-'<div data-p="b">'+bars(pb*r.close,ps*r.close,pow)+
-'<div class="card"><b>وضعیت نماد</b>'+status(r.tags)+'</div>'+
+book(r.ob)+
+'<div data-p="p">'+bars(pb*r.close,ps*r.close,pow,((r.bi||0)-(r.si||0))*r.close)+
 legal(r)+
-'<div class="card"><b>تابلوخوانی حقیقی</b><div>قدرت خریدار به فروشنده: <b class="'+(pow>=1?'up':'dn')+'"><span class="n">'+pow.toFixed(2)+'</span></b></div><div>سرانه خرید: '+money(pb*r.close)+'</div><div>سرانه فروش: '+money(ps*r.close)+'</div><div>ورود پول: '+money(((r.bi||0)-(r.si||0))*r.close)+'</div></div></div>'+
-'<div class="card grid" data-p="p">'+[['پایانی',num(r.close)],['دیروز',num(r.prev)],['اولین',num(r.first)],['تعداد',num(r.cnt)],['کمترین',num(r.lo)],['بیشترین',num(r.hi)],['حجم',num(r.vol)],['ارزش',money(r.val)],['EPS',num(r.eps)],['P/E',r.pe?esc(r.pe):'-']].map(function(x){return '<div><small>'+x[0]+'</small> '+x[1]+'</div>'}).join('')+'</div>'+
-'<div class="card" data-p="o"><table class="book"><tr><th>تعداد</th><th>حجم</th><th>خرید</th><th>فروش</th><th>حجم</th><th>تعداد</th></tr>'+r.ob.map(function(o){return '<tr>'+o.map(function(v){return '<td>'+num(v)+'</td>'}).join('')+'</tr>'}).join('')+'</table></div>'}).catch(fail('info'))}
+'<div class="card"><b>وضعیت نماد</b>'+status(r.tags)+'</div></div>'+
+'<div class="card grid" data-p="p">'+[['پایانی',num(r.close)],['دیروز',num(r.prev)],['اولین',num(r.first)],['تعداد',num(r.cnt)],['کمترین',num(r.lo)],['بیشترین',num(r.hi)],['حجم',num(r.vol)],['ارزش',money(r.val)],['EPS',num(r.eps)],['P/E',r.pe?esc(r.pe):'-']].map(function(x){return '<div><small>'+x[0]+'</small> '+x[1]+'</div>'}).join('')+'</div>'}).catch(fail('info'))}
 function status(tags){var up=tags.filter(function(k){return FL[k][2]>0}).length,dn=tags.filter(function(k){return FL[k][2]<0}).length;
-return gauge(up+dn?up/(up+dn):.5,'فیلترهای مثبت '+num(up)+' ، منفی '+num(dn))+tags.map(function(k){return '<div class="line"><span class="'+cls(FL[k][2])+'">'+FL[k][0]+'</span></div>'}).join('')}
+return gauge(up+dn?up/(up+dn):.5,'فیلترهای مثبت '+num(up)+' ، منفی '+num(dn))+'<div>'+tags.map(function(k){return '<span class="tag '+cls(FL[k][2])+'" style="display:inline-block;border:1px solid var(--ln)">'+FL[k][0]+'</span>'}).join('')+'</div>'}
 function side(v,total,count,c){var w=total?v/total*100:0;return '<div>'+num(count)+' نفر<div class="pbar"><i style="width:'+w+'%;background:var(--'+c+')"></i></div>'+num(v)+' (<span class="n">'+w.toFixed(0)+'%</span>)</div>'}
 function legal(r){var tb=(+r.bi||0)+(+r.nb||0),ts=(+r.si||0)+(+r.ns||0);
 return '<div class="card"><b>خریداران و فروشندگان (سبز: خرید، قرمز: فروش)</b>'+[['حقیقی',r.bi,r.bc,r.si,r.sc],['حقوقی',r.nb,r.nbc,r.ns,r.nsc]].map(function(a){return '<div class="two">'+side(+a[1]||0,tb,a[2],'up')+'<b>'+a[0]+'</b>'+side(+a[3]||0,ts,a[4],'dn')+'</div>'}).join('')+'<div class="line"><span>سرانه خرید حقوقی</span><span>'+money(r.nbc>0?r.nb/r.nbc*r.close:0)+'</span></div><div class="line"><span>سرانه فروش حقوقی</span><span>'+money(r.nsc>0?r.ns/r.nsc*r.close:0)+'</span></div></div>'}
@@ -596,9 +595,13 @@ function prices(r,p){var b=r.ob[0],c=r.prev&&r.close?(r.close-r.prev)/r.prev*100
 return '<div class="card prices" data-p="p">'+cell('خرید',b[2])+cell('آخرین معامله',r.last,p)+cell('فروش',b[3])+cell('اولین',r.first)+cell('پایانی',r.close,c)+cell('دیروز',r.prev)+'</div>'}
 function range(r){var span=r.max-r.min,pos=function(v){return span>0?Math.max(0,Math.min(100,(v-r.min)/span*100)):0};if(!r.vol||span<=0)return'';
 return '<div class="card" data-p="p"><b>بازه‌ی مجاز و نوسان امروز</b><div class="range"><i style="left:'+pos(r.lo)+'%;width:'+(pos(r.hi)-pos(r.lo))+'%"></i><b style="left:'+pos(r.last)+'%"></b></div><div class="ends"><span>'+num(r.min)+'</span><span>'+num(r.max)+'</span></div></div>'}
-function bars(pb,ps,pow){var max=Math.max(pb,ps)||1;
-return '<div class="card"><b>سرانه‌ی خریدار و فروشنده</b><div class="vs"><div><i style="width:'+ps/max*100+'%;background:var(--dn)"></i></div><b class="'+(pow>=1?'up':'dn')+'">'+pow.toFixed(2)+'</b><div><i style="width:'+pb/max*100+'%;background:var(--up)"></i></div></div></div>'}
-function ptabs(v){$('page').setAttribute('data-t',v);chips('ptabs',[['p','قیمت'],['b','تابلو'],['o','سفارش‌ها'],['m','ابزار من']],v,ptabs)}
+function bars(pb,ps,pow,flow){var max=Math.max(pb,ps)||1,tile=function(l,v,c){return '<div><small>'+l+'</small><b class="'+c+'">'+money(v)+'</b></div>'};
+return '<div class="card"><div class="head"><b>تابلوخوانی حقیقی</b><span>قدرت خریدار <b class="'+(pow>=1?'up':'dn')+'"><span class="n">'+pow.toFixed(2)+'</span></b></span></div><div class="vs"><div><i style="width:'+ps/max*100+'%;background:var(--dn)"></i></div><div><i style="width:'+pb/max*100+'%;background:var(--up)"></i></div></div><div class="trio">'+tile('سرانه خرید',pb,'up')+tile('سرانه فروش',ps,'dn')+tile('ورود پول',flow,cls(flow))+'</div></div>'}
+// دفتر سفارش: خرید سمت راست، فروش سمت چپ؛ طول رنگ متناسب با حجم
+function book(ob){var max=1,tb=0,ts=0;ob.forEach(function(o){max=Math.max(max,+o[1]||0,+o[4]||0);tb+=+o[1]||0;ts+=+o[4]||0});
+var half=function(c,n,v,price){var a='<small>'+num(n)+'</small>',b='<span>'+count(v)+'</span>',p='<span class="price">'+num(price)+'</span>';return '<div class="'+c+'" style="--w:'+(v/max*100||0)+'%">'+(c==='b'?a+b+p:p+b+a)+'</div>'};
+return '<div class="card" data-p="p"><b>سفارش‌ها</b><div class="ob"><div class="h b"><span>تعداد</span><span>حجم</span><span>خرید</span></div><div class="h s"><span>فروش</span><span>حجم</span><span>تعداد</span></div>'+ob.map(function(o){return half('b',o[0],o[1],o[2])+half('s',o[5],o[4],o[3])}).join('')+'</div><div class="meter"><i class="u" style="width:'+(tb+ts?tb/(tb+ts)*100:50)+'%"></i><i class="d" style="width:'+(tb+ts?ts/(tb+ts)*100:50)+'%"></i></div><div class="head"><small class="up">جمع خرید '+count(tb)+'</small><small class="dn">جمع فروش '+count(ts)+'</small></div></div>'}
+function ptabs(v){$('page').setAttribute('data-t',v);chips('ptabs',[['p','قیمت'],['c','نمودار و تکنیکال'],['m','ابزار من']],v,ptabs);if(v==='c'&&!$('chart').querySelector('svg'))chart()}
 function calc(){var price=+$('kp').value,q=+$('kq').value,b=+$('kb').value/100,sf=+$('ks').value/100;
 $('kres').innerHTML=price>0&&q>0&&sf<1?'<div class="line"><span>مبلغ خرید با کارمزد</span><span>'+num(price*q*(1+b))+' ریال</span></div><div class="line"><span>قیمت سربه‌سر</span><span>'+num(Math.ceil(price*(1+b)/(1-sf)))+' ریال</span></div>':''}
 function auth(welcome){fetch('/api/auth',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:E.initData,welcome:welcome})}).then(function(r){return r.json()}).then(function(d){if(d.sent)put('welcomed',1)}).catch(function(){})}
@@ -609,7 +612,7 @@ if((u.user&&u.user.allows_write_to_pm)||get('allowed',0))allowed(true);else{auth
 var id=String(u.start_param||'');if(/^\w+$/.test(id))open(id)}
 function share(){var link=APP?APP+'?startapp='+cur:location.origin,url='https://eitaa.com/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent('این نماد را در دیده‌بان بورس ببینید');
 if(E){try{E.openEitaaLink(url)}catch(e){}}else window.open(url,'_blank','noopener')}
-function open(id){cur=id;show('page');ptabs('p');$('info').textContent='در حال دریافت…';$('peers').innerHTML='';peersFor='';$('chart').innerHTML='<button id="cb">نمودار و تکنیکال</button>';
+function open(id){cur=id;show('page');ptabs('p');$('info').textContent='در حال دریافت…';$('peers').innerHTML='';peersFor='';$('chart').innerHTML='';
 $('my').innerHTML=form('سبد من','تعداد سهم','قیمت خرید (ریال)','pf')+form('هشدار قیمت (فقط وقتی برنامه باز است)','کمتر از','بیشتر از','al')+'<div class="card"><b>یادداشت من</b><textarea id="note">'+esc(get('nt',{})[id]||'')+'</textarea><button id="nsave">ذخیره‌ی یادداشت</button></div>'+
 '<div class="card"><b>ماشین‌حساب سربه‌سر</b><div class="form"><input type="number" id="kp" placeholder="قیمت خرید" aria-label="قیمت خرید"><input type="number" id="kq" placeholder="تعداد" aria-label="تعداد"></div><div class="form"><label>کارمزد خرید ٪<input type="number" id="kb" value="0.3712" step="0.001"></label><label>کارمزد فروش ٪<input type="number" id="ks" value="0.88" step="0.001"></label></div><div id="kres"></div><small>نرخ کارمزدها تقریبی است؛ با کارگزاری خود بررسی کنید.</small></div>';
 ['kp','kq','kb','ks'].forEach(function(k){$(k).oninput=calc});
@@ -695,7 +698,7 @@ function banner(){$('alerts').innerHTML=get('alx',[]).filter(function(o){return 
 function check(){banner();var ids=Object.keys(get('al',{}));if(!ids.length)return;
 getj('/api/list?ids='+ids.join(',')).then(function(d){var al=get('al',{}),old=get('alx',[]),hit=0;d.rows.forEach(function(r){var a=al[r.id];if(a&&((a[0]&&r.last<=a[0])||(a[1]&&r.last>=a[1]))){old.unshift({s:r.s,price:r.last,at:Date.now()+hit});delete al[r.id];hit++}});
 if(hit){put('al',al);put('alx',old.slice(0,30));banner();try{E.HapticFeedback.notificationOccurred('success')}catch(e){}}}).catch(function(){})}
-document.body.addEventListener('click',function(e){var x=e.target.closest('#jadd,[data-jdel],[data-open],#xback,[data-coin],[data-id],[data-sec],[data-go],[data-save],[data-del],[data-seen],#back,#star,#share,#cb,#nsave,#eye,#gear,#dby');if(!x)return;var d=x.dataset;
+document.body.addEventListener('click',function(e){var x=e.target.closest('#jadd,[data-jdel],[data-open],#xback,[data-coin],[data-id],[data-sec],[data-go],[data-save],[data-del],[data-seen],#back,#star,#share,#nsave,#eye,#gear,#dby');if(!x)return;var d=x.dataset;
 if(x.id==='jadd'){var t1={s:$('jsym').value.trim(),q:+$('jq').value,buy:+$('jb').value,sell:+$('js').value,note:$('jn').value.trim(),at:Date.now()};if(!(t1.s&&t1.q>0&&t1.buy>0&&t1.sell>0)){x.textContent='همه را پر کنید';return}var jr=get('jr',[]);jr.unshift(t1);put('jr',jr);journal(true)}
 else if(d.jdel){if(x.textContent!=='مطمئنید؟'){x.textContent='مطمئنید؟';return}var jl=get('jr',[]);jl.splice(+d.jdel,1);put('jr',jl);journal(true)}
 
@@ -706,7 +709,7 @@ else if(d.id)open(d.id);else if(d.go)go(d.go);else if(d.sec){sec=d.sec;t='stock'
 else if(d.del){var al=get('al',{});delete al[d.del];put('al',al);folio()}
 else if(d.seen){put('alx',get('alx',[]).map(function(o){if(o.at==d.seen)o.seen=1;return o}));banner()}
 else if(d.save){var k=d.save,o=get(k,{}),a=+$(k+'0').value,b=+$(k+'1').value;if(k==='pf'?a>0&&b>0:a>0||b>0)o[cur]=[a||'',b||''];else delete o[cur];put(k,o);x.textContent='ثبت شد';check()}
-else if(x.id==='back')go(tab);else if(x.id==='cb')chart();else if(x.id==='share')share();else if(x.id==='gear'){$('settings').hidden=!$('settings').hidden;scrollTo(0,0)}else if(x.id==='dby'){dby=dby==='sec'?'s':'sec';folio()}else if(x.id==='eye'){put('hide',get('hide',0)?0:1);hideValues()}
+else if(x.id==='back')go(tab);else if(x.id==='share')share();else if(x.id==='gear'){$('settings').hidden=!$('settings').hidden;scrollTo(0,0)}else if(x.id==='dby'){dby=dby==='sec'?'s':'sec';folio()}else if(x.id==='eye'){put('hide',get('hide',0)?0:1);hideValues()}
 else if(x.id==='nsave'){var nt=get('nt',{}),v=$('note').value.trim();if(v)nt[cur]=v;else delete nt[cur];put('nt',nt);x.textContent='ذخیره شد'}else{var w=get('w',[]),i=w.indexOf(cur);if(i<0)w.push(cur);else w.splice(i,1);put('w',w);star()}});
 try{E.BackButton.onClick(function(){if(xsel&&!cur)closecoin();else go(tab)})}catch(e){}
 document.body.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.dataset.open)e.target.click()});
