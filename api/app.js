@@ -904,7 +904,7 @@ $('tops').innerHTML=d.tables.map(function(t){var qt=t.k==='qb'?'حجم تقاض�
 return '<details class="card top" data-k="'+t.k+'"'+(opened[t.k]?' open':'')+'><summary>'+TOPS[t.k]+'</summary>'+(t.rows.length?'<table><tr><th>نماد</th><th>'+qt+'</th><th>آخرین</th><th>پایانی</th></tr>'+t.rows.map(function(r){return '<tr data-id="'+esc(r.id)+'"><td><b>'+esc(r.s)+'</b></td><td>'+count(r.q)+'</td><td>'+num(r.last)+'<br>'+per(r.p)+'</td><td>'+num(r.close)+'<br>'+per(r.cp)+'</td></tr>'}).join('')+'</table>':'<small>موردی نیست.</small>')+'</details>'}).join('');
 [].forEach.call($('tops').children,function(e){e.ontoggle=function(){opened[e.getAttribute('data-k')]=e.open}})}).catch(fail('tops'))}
 function draw(){
-chips('nav',[['market','خانه'],['symbols','نمادها'],['radar','رصد'],['compare','مقایسه'],['crypto','کریپتو'],['folio','دارایی من']],tab,function(v){go(v)});
+chips('nav',[['market','خانه'],['report','گزارش'],['symbols','نمادها'],['radar','رصد'],['compare','مقایسه'],['crypto','کریپتو'],['folio','دارایی من']],tab,function(v){go(v)});
 chips('types',[['stock','سهام'],['fund','صندوق'],['gold','صندوق طلا'],['option','اختیار'],['bond','اوراق'],['w','دیده‌بان من']],t,pick(function(v){t=v;sec=''}));
 var f=[['','همه']].concat(Object.keys(FL).map(function(k){return [k,FL[k][0]]}));
 if(sec)f.unshift(['sec','✕ '+sec]);
@@ -1015,7 +1015,7 @@ $('rpshare').onclick=function(){var names=function(l){return l.map(function(x){r
 function overview(){expiry();indexcards();commo();getj('/api/overview').then(function(d){stamp(d.at);
 var m=$('market'),keep=[].map.call(m.querySelectorAll('.tape,.gold'),function(e){return e.scrollLeft});
 m.innerHTML=tape(d.top)+summary(d)+aiBox('market','','خبرهای امروز بورس')+goldfunds(d.gold)+
-'<div class="act"><button data-go="symbols">تحلیل تک سهم<small>تابلوخوانی یک نماد</small></button><button data-go="compare">مقایسه‌ی صنعت<small>امتیاز نمادها کنار هم</small></button><button onclick="plans()">⭐ اشتراک<small>سهمیه و خرید</small></button><button class="wide" data-go="report">📋 گزارش بازار<small>پول حقیقی، صف‌ها، صنایع و اختیار در یک نگاه</small></button><button data-go="ime">بورس کالا<small>گواهی، صندوق، آتی، اختیار و فیزیکی</small></button></div>'+
+'<div class="act"><button data-go="symbols">تحلیل تک سهم<small>تابلوخوانی یک نماد</small></button><button data-go="compare">مقایسه‌ی صنعت<small>امتیاز نمادها کنار هم</small></button><button onclick="plans()">⭐ اشتراک<small>سهمیه و خرید</small></button><button data-go="ime">بورس کالا<small>گواهی، صندوق، آتی، اختیار و فیزیکی</small></button></div>'+
 breadth(d)+queues(d)+'<div class="card">'+gauge(d.dem+d.sup?d.dem/(d.dem+d.sup):.5,'سهم سفارش خرید از کل سفارش‌ها')+'</div><div class="card stats">'+stat(num(d.above),'آخرین بالای پایانی','up')+stat(num(d.below),'آخرین زیر پایانی','dn')+stat((d.bc&&d.sv&&d.sc?(d.bv/d.bc)/(d.sv/d.sc):0).toFixed(2),'قدرت خریدار حقیقی','')+stat(money(d.flow),'ورود پول حقیقی',cls(d.flow))+'</div>'+
 groups(d.groups)+'<div class="card"><b>نقشه‌ی بازار</b>'+tree(d.map)+'</div>'+hist(d.dist)+'<p><b>۱۰ سهم برتر امروز از نظر ارزش معاملات</b></p>'+d.top.map(function(r){return row(r)}).join('')+'<div id="commod">'+commocard()+'</div>'+aiBox('world','','خبرهای طلا، فلزات و نفت')+'<div id="expiry">'+excard()+'</div>';
 [].forEach.call(m.querySelectorAll('.tape,.gold'),function(e,i){e.scrollLeft=keep[i]||0})}).catch(fail('market'))}
