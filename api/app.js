@@ -397,7 +397,7 @@ async function auth(request) {
     if (body.welcome) {
         const r = await fetch("https://eitaayar.ir/api/app/sendMessage", {
             method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ token, chat_id: user.id, text: "**به دیده‌بان بورس خوش آمدید**\nنمادها را دنبال کنید، فیلترها را ببینید و سبد خود را بسازید." }),
+            body: JSON.stringify({ token, chat_id: user.id, text: "**به دیده‌بان بورس خوش آمدید**\nنمادها را دنبال کنید، فیلترها را ببینید و سبد خود را بسازید." + (env("APP_LINK") ? "\n\n[باز کردن برنامک](" + env("APP_LINK") + ")" : "") }),
         });
         const d = await r.json().catch(() => ({}));
         sent = d.ok === true && d.result === "success";
