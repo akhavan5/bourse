@@ -4,6 +4,34 @@ const KEY = process.env.BRS_KEY || "BK7LHUpHBCbSVpmp7LkUaxePRU6YZEx7";
 const BASE = "https://Api.BrsApi.ir/Tsetmc/";
 const SRC = { main: "AllSymbols.php?type=1", bond: "AllSymbols.php?type=4", option: "Option.php?" };
 const url = (p) => BASE + p + "&key=" + KEY;
+// چرخش کلیدهای BrsApi: متغیر BRS_KEYS (اگر تنظیم شده باشد) جای فهرست زیر را می‌گیرد
+const KEYS = (process.env.BRS_KEYS || "").split(/[\s,]+/).filter(Boolean);
+if (!KEYS.length) KEYS.push(
+    "BK7LHUpHBCbSVpmp7LkUaxePRU6YZEx7",
+    "BAFVYdQ1ReiXcEg12k5XM64YHmhiBARi",
+    "BWc5zB7ZhWrufhHWfN87CpjJ5V5tzfTN",
+    "Bk7NdXqbhLFGqURJkea7T8yhUTZyjR2U",
+    "BRFbTSYscEZ4DwBxeWhmrTTGza5QxWEs",
+    "BDYtM7yLWaTjRzCTqkcfDA7jZ42SYdAU",
+    "BTpRfRV9WkD7SBKP3D58FWpQbJBczZzJ",
+    "BL5LP6c7r9PpQcHARwEuzEUkUnSpJDwX",
+    "BQv5EcvDgMVK3xQybTZNszGU5gxWQPv2",
+    "Bkw5Jpbmc8VXSG5VaSKLSSZdhDgBkUbS"
+);
+const rest = new Map(); // کلید محدودشده برای همان سرویس تا چه زمانی کنار گذاشته شود
+let turn = 0;
+async function brs(link, init) {
+    const service = link.split("?")[0], start = turn++ % KEYS.length;
+    const order = KEYS.map((_, i) => KEYS[(start + i) % KEYS.length]);
+    const ready = order.filter((k) => !(rest.get(service + k) > Date.now()));
+    let res;
+    for (const k of ready.length ? ready : order.slice(0, 1)) {
+        res = await fetch(link.replace("key=" + KEY, "key=" + encodeURIComponent(k)), init);
+        if (![401, 402, 403, 429].includes(res.status)) return res;
+        rest.set(service + k, Date.now() + (res.status === 429 ? 300000 : 3600000));
+    }
+    return res;
+}
 // فاصله‌ی تازه‌سازی (دقیقه) متناسب با سهمیه؛ بازار: شنبه تا چهارشنبه ۹ تا ۱۵ تهران
 function ttl(type) {
     const t = new Date(Date.now() + 12600000), d = t.getUTCDay(), h = t.getUTCHours();
@@ -16,7 +44,7 @@ const norm = (s) => String(s || "").replace(/ي/g, "ی").replace(/ك/g, "ک").re
 const cache = {};
 
 async function get(link) {
-    const r = await fetch(link, { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+    const r = await brs(link, { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
     const t = await r.text();
     if (!r.ok) throw new Error("BrsApi " + r.status + " " + t.slice(0, 150));
     const d = JSON.parse(t);
@@ -81,7 +109,7 @@ let commod;
 async function commodity() {
     if (commod && Date.now() - (commod.tried || commod.at) < 600000) return commod;
     try {
-        const r = await fetch("https://Api.BrsApi.ir/Market/Commodity.php?key=" + KEY, { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+        const r = await brs("https://Api.BrsApi.ir/Market/Commodity.php?key=" + KEY, { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
         const d = await r.json();
         if (!r.ok || !(d.metal_precious || d.metal_base || d.energy)) throw new Error("BrsApi commodity " + r.status);
         commod = { at: Date.now(), groups: [["فلزات گرانبها", d.metal_precious], ["فلزات اساسی", d.metal_base], ["انرژی", d.energy]].map(([name, list]) => ({ name, rows: (list || []).map((x) => ({ n: x.name, price: Number(x.price), p: Number(x.change_percent) || 0 })) })) };
@@ -107,7 +135,7 @@ async function cached(key, ms, fn) {
     }
 }
 async function one(path, field) {
-    const r = await fetch(url(path), { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+    const r = await brs(url(path), { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
     let d = await r.json();
     if (Array.isArray(d)) d = d[0];
     if (!r.ok || !d || d[field] === undefined) throw new Error("BrsApi " + r.status);
@@ -149,7 +177,7 @@ function expiries(rows) {
 // ریزمعاملات: فقط خلاصه به گوشی فرستاده می‌شود
 async function trades(r) {
     return cached("t" + r.id, ttl("main"), async () => {
-        const res = await fetch(url("Transaction.php?l18=" + encodeURIComponent(r.x.l18)), { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+        const res = await brs(url("Transaction.php?l18=" + encodeURIComponent(r.x.l18)), { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
         const d = await res.json();
         if (!res.ok || !Array.isArray(d)) throw new Error("BrsApi " + res.status);
         const list = d.filter((t) => !Number(t.canceled)).sort((a, b) => a.row - b.row).map((t) => ({ t: t.time, v: Number(t.volume), p: Number(t.price) }));
@@ -188,7 +216,7 @@ function imeOptions(list) {
 async function ime(k) {
     return cached("ime" + k, k === "physical" ? 3600000 : 600000, async () => {
         const range = k === "physical" ? "&date_start=" + jalali(Date.now() - 3 * 86400000) + "&date_end=" + jalali(Date.now()) : "";
-        const res = await fetch("https://Api.BrsApi.ir/IME/" + IME[k] + ".php?key=" + KEY + range, { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+        const res = await brs("https://Api.BrsApi.ir/IME/" + IME[k] + ".php?key=" + KEY + range, { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
         const d = await res.json();
         const list = Array.isArray(d) ? d : d && d.status === "no_data" ? [] : d && d.data;
         if (!res.ok || !Array.isArray(list)) throw new Error("BrsApi IME " + ((d && d.status) || res.status));
@@ -230,7 +258,7 @@ let overviewCoins;
 async function cryptoGlobal() {
     if (overviewCoins && Date.now() - overviewCoins.at < 300000) return overviewCoins;
     const load = async (link) => {
-        const r = await fetch(link, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(6000) });
+        const r = await brs(link, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(6000) });
         if (!r.ok) throw new Error(String(r.status));
         return r.json();
     };
@@ -440,7 +468,7 @@ async function handleRequest(request) {
             const f = await find(q("id"));
             if (!f.r) return json({ error: "not_found" }, 404);
             const data = await cached("c" + f.r.id, 21600000, async () => {
-                const res = await fetch("https://api.brsapi.ir/Codal/v2/Announcement.php?key=" + KEY + "&l18=" + encodeURIComponent(f.r.x.l18), { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+                const res = await brs("https://api.brsapi.ir/Codal/v2/Announcement.php?key=" + KEY + "&l18=" + encodeURIComponent(f.r.x.l18), { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
                 const d = await res.json();
                 if (!d.successful) throw new Error(d.status === "rate_limit" ? "سهمیه‌ی امروز کدال تمام شده است" : "کدال: " + (d.status || res.status));
                 const safe = (l) => String(l || "").startsWith("https://codal.ir/") ? l : "";
@@ -702,10 +730,10 @@ r.info.concat(r.val?[['ارزش معاملات',{m:r.val}]]:[]).map(function(x){
 function ime(){chips('imek',[['cert','گواهی سپرده'],['fund','صندوق کالایی'],['future','آتی'],['option','اختیار'],['physical','فیزیکی']],imKind,function(v){imKind=v;imedraw();ime()});var k=imKind;if(Date.now()-(imAt[k]||0)<60000){if(!$('imelist').innerHTML)imedraw();return}imAt[k]=Date.now();if(!imData[k])imedraw();getj('/api/ime?k='+k).then(function(d){imData[k]=d;if(k===imKind)imedraw()}).catch(function(e){imAt[k]=0;if(k===imKind&&!imData[k])$('imelist').textContent='داده دریافت نشد: '+e.message})}
 function overview(){expiry();indexcards();commo();getj('/api/overview').then(function(d){stamp(d.at);
 var m=$('market'),keep=[].map.call(m.querySelectorAll('.tape,.gold'),function(e){return e.scrollLeft});
-m.innerHTML=tape(d.top)+summary(d)+goldfunds(d.gold)+'<div id="commod">'+commocard()+'</div><div id="expiry">'+excard()+'</div>'+
+m.innerHTML=tape(d.top)+summary(d)+goldfunds(d.gold)+
 '<div class="act"><button data-go="symbols">تحلیل تک سهم<small>تابلوخوانی یک نماد</small></button><button data-go="compare">مقایسه‌ی صنعت<small>امتیاز نمادها کنار هم</small></button><button data-go="folio">سبد من<small>سود، زیان و ترکیب صنایع</small></button><button data-go="ime">بورس کالا<small>گواهی، صندوق، آتی، اختیار و فیزیکی</small></button></div>'+
 breadth(d)+queues(d)+'<div class="card">'+gauge(d.dem+d.sup?d.dem/(d.dem+d.sup):.5,'سهم سفارش خرید از کل سفارش‌ها')+'</div><div class="card stats">'+stat(num(d.above),'آخرین بالای پایانی','up')+stat(num(d.below),'آخرین زیر پایانی','dn')+stat((d.bc&&d.sv&&d.sc?(d.bv/d.bc)/(d.sv/d.sc):0).toFixed(2),'قدرت خریدار حقیقی','')+stat(money(d.flow),'ورود پول حقیقی',cls(d.flow))+'</div>'+
-groups(d.groups)+hist(d.dist)+'<div class="card"><b>نقشه‌ی بازار</b>'+tree(d.map)+'</div><p><b>۱۰ سهم برتر امروز از نظر ارزش معاملات</b></p>'+d.top.map(function(r){return row(r)}).join('');
+groups(d.groups)+hist(d.dist)+'<div class="card"><b>نقشه‌ی بازار</b>'+tree(d.map)+'</div><p><b>۱۰ سهم برتر امروز از نظر ارزش معاملات</b></p>'+d.top.map(function(r){return row(r)}).join('')+'<div id="commod">'+commocard()+'</div><div id="expiry">'+excard()+'</div>';
 [].forEach.call(m.querySelectorAll('.tape,.gold'),function(e,i){e.scrollLeft=keep[i]||0})}).catch(fail('market'))}
 var xmode='all',xrows=null,auto=null,autoAt=0;
 // اول مستقیم از دستگاه کاربر؛ اگر نشد از سرور برنامه
