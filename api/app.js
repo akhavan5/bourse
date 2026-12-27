@@ -257,8 +257,7 @@ async function exaDeep(query) {
         if (ans && typeof ans === "object") ans = ans.answer || ans.text || ans.summary || "";
         ans = String(ans || "").replace(/\s?\[\d{1,3}\]/g, "").trim().slice(0, 8000);
         if (!ans) throw new Error("پاسخی پیدا نشد");
-        const src = (d.results || []).filter((x) => /^https:\/\//.test(x.url)).slice(0, 5).map((x) => ({ t: String(x.title || x.url).slice(0, 120), u: x.url }));
-        return { at: Date.now(), ans, src };
+        return { at: Date.now(), ans };
     }
     throw new Error("کلیدهای Exa در دسترس نیستند");
 }
@@ -651,6 +650,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 #xlist .row{cursor:pointer}
 #crypto.one>:not(#xlist):not(p),#crypto.one>.bar,#crypto.one>.head{display:none}
 .pat{align-items:center}
+.ailead{background:color-mix(in srgb,var(--ac) 12%,transparent);border-radius:12px;padding:10px 12px;line-height:1.9;font-weight:700}.aih{display:flex;align-items:center;gap:8px;margin:16px 0 8px;font-size:14px}.aih:before{content:'';width:4px;height:16px;border-radius:4px;background:var(--ac)}.ailist{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ailist li{background:var(--bg);border-radius:12px;padding:8px 12px;line-height:1.9;font-size:13px}.aip{line-height:1.9;font-size:13px}.ailead em,.ailist em,.aip em{font-style:normal;font-weight:800;color:var(--ac)}.ainote{display:block;margin-top:12px;color:var(--mut)}
 .seg{display:flex;gap:4px;background:var(--bg);border-radius:14px;padding:4px;margin:10px 0}.seg button{flex:1;border:0;background:transparent;border-radius:11px;padding:6px 2px;font-size:11px;font-weight:700;color:var(--mut)}.seg i{display:block;font-style:normal;font-size:20px}.seg button[aria-pressed=true]{background:var(--ac);color:#fff}
 .wm{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.wm>div{background:var(--bg);border-radius:14px;padding:10px;border-top:3px solid var(--ln);color:inherit}.wm>div.up{border-top-color:var(--up)}.wm>div.dn{border-top-color:var(--dn)}.wm>div>small{display:block;color:var(--mut)}.wm b{display:block;font-size:18px;text-align:right;margin:2px 0 4px}.wm>div:last-child:nth-child(odd){grid-column:1/-1}
 .cob>div{display:flex;justify-content:space-between;padding:2px 8px;font-size:12px;background:linear-gradient(to right,color-mix(in srgb,var(--c) 18%,transparent) var(--w),transparent var(--w))}.cob .s{--c:var(--dn)}.cob .b{--c:var(--up)}.cob .n+.n{color:var(--c)}.cob .mid{justify-content:center;font-size:16px;font-weight:900;padding:6px}
@@ -789,10 +789,21 @@ r.info.concat(r.val?[['ارزش معاملات',{m:r.val}]]:[]).map(function(x){
 function ime(){chips('imek',[['cert','گواهی سپرده'],['fund','صندوق کالایی'],['future','آتی'],['option','اختیار'],['physical','فیزیکی']],imKind,function(v){imKind=v;imedraw();ime()});var k=imKind;if(Date.now()-(imAt[k]||0)<60000){if(!$('imelist').innerHTML)imedraw();return}imAt[k]=Date.now();if(!imData[k])imedraw();getj('/api/ime?k='+k).then(function(d){imData[k]=d;if(k===imKind)imedraw()}).catch(function(e){imAt[k]=0;if(k===imKind&&!imData[k])$('imelist').textContent='داده دریافت نشد: '+e.message})}
 var aiData={};
 function aiInner(kind,arg,title){var d=aiData[kind+'|'+arg],btn=function(l){return '<button data-ai="'+esc(kind+'|'+arg+'|'+title)+'">'+l+'</button>'};
-if(!d)return '<b>🔎 '+title+'</b><p><small>جستجوی عمیق در وب و جمع‌بندی با منبع</small></p>'+btn('دریافت تحلیل خبری');
+if(!d)return '<b>🔎 '+title+'</b><p><small>جستجوی عمیق در وب و جمع‌بندی خبرها</small></p>'+btn('دریافت تحلیل خبری');
 if(d.wait)return '<b>🔎 '+title+'</b><p>در حال جستجو و جمع‌بندی… (تا حدود ۲۰ ثانیه)</p>';
 if(d.err)return '<b>🔎 '+title+'</b><p>'+esc(d.err)+'</p>'+btn('تلاش دوباره');
-return '<b>🔎 '+title+'</b><div style="line-height:2;margin-top:6px">'+esc(d.ans).replace(/\*\*/g,'').replace(/\n+/g,'<br>')+'</div><p><b>منابع</b></p>'+d.src.map(function(x){return '<div class="line"><a target="_blank" rel="noopener" href="'+esc(x.u)+'">'+esc(x.t)+'</a></div>'}).join('')+'<small>تهیه‌شده با هوش مصنوعی در ساعت '+new Date(d.at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'؛ ممکن است خطا داشته باشد و توصیه‌ی خرید یا فروش نیست.</small>'}
+return '<div class="head"><b>🔎 '+title+'</b><small>'+new Date(d.at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</small></div>'+aiText(d.ans)+'<small class="ainote">تهیه‌شده با هوش مصنوعی؛ ممکن است خطا داشته باشد و توصیه‌ی خرید یا فروش نیست.</small>'}
+// متن خام را به تیتر، مورد و بند تبدیل می‌کند؛ لینک‌ها و نشانه‌ها حذف می‌شوند
+function aiText(t){var out='',items=[],lead=true;
+var flush=function(){if(items.length){out+='<ul class="ailist">'+items.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>';items=[]}};
+var inline=function(x){return esc(x.replace(/\*\*/g,'')).replace(/[0-9۰-۹]+(?:[.,٫٬\/][0-9۰-۹]+)*(?:\s?(?:درصد|٪|%))?/g,'<em>$&</em>')};
+String(t).replace(/\(?\[[^\]]*\]\(https?:[^)]*\)\)?/g,'').replace(/https?:\/\/\S+/g,'').split('\n').forEach(function(l){l=l.trim();if(!l||/^[-=_*|: ]+$/.test(l))return;
+var item=l.match(/^(?:[-•–]|\*(?!\*)|[0-9۰-۹]+[.)])\s+(.*)/);
+if(item){items.push(inline(item[1]));lead=false;return}
+flush();var plain=l.replace(/^#+\s*/,'').replace(/\*\*/g,'');
+if(/^#/.test(l)||(plain.length<50&&!/[.!؟]$/.test(plain)))out+='<h4 class="aih">'+esc(plain.replace(/[:：]$/,''))+'</h4>';
+else{out+='<p class="'+(lead?'ailead':'aip')+'">'+inline(plain)+'</p>'}lead=false});
+flush();return out}
 function aiBox(kind,arg,title){return '<div class="card" id="ai-'+kind+'" data-k="'+esc(kind+'|'+arg)+'">'+aiInner(kind,arg,title)+'</div>'}
 function askai(spec){var p=spec.split('|'),kind=p[0],arg=p[1],title=p[2],key=kind+'|'+arg;
 var paint=function(){var e=$('ai-'+kind);if(e&&e.getAttribute('data-k')===key)e.innerHTML=aiInner(kind,arg,title)};
