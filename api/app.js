@@ -495,8 +495,13 @@ async function billing(request, u) {
     const site = trim(env("SITE") || u.origin);
     if (u.pathname === "/api/pay/back") {
         const ok = await settle(u.searchParams.get("o") || "", site).catch(() => false);
-        const link = env("APP_LINK"), back = /^https:\/\/eitaa\.com\/[\w\/]+$/.test(link) ? '<p><a href="' + link + '">بازگشت به برنامک</a></p>' : "<p>به ایتا برگردید.</p>";
-        return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:16px/2 Tahoma;text-align:center;padding:40px 16px"><p>' + (ok ? "✅ پرداخت موفق بود و اشتراک فعال شد." : "پرداخت تأیید نشد. اگر مبلغ کم شده، صفحه‌ی اشتراک را در برنامک باز کنید.") + "</p>" + back, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store" } });
+        const link = env("APP_LINK"), safe = /^https:\/\/eitaa\.com\/[\w\/]+$/.test(link);
+        // اول تلاش برای بستن مرورگر؛ اگر باز ماند، برگشت به برنامک ایتا (با دکمه هم ممکن است)
+        const back = safe
+            ? '<p><a href="' + link + '" style="display:inline-block;padding:10px 24px;border-radius:12px;background:#2481cc;color:#fff;text-decoration:none">بازگشت به برنامک ایتا</a></p><script>(function(){function c(){try{Eitaa.WebApp.close()}catch(e){}try{window.close()}catch(e){}}var s=document.createElement("script");s.src="https://developer.eitaa.com/eitaa-web-app.js";s.onload=c;document.head.appendChild(s);c();setTimeout(function(){c();location.replace("' + link + '")},1500)})()</script>'
+            : "<p>به ایتا برگردید.</p>";
+        const text = ok ? "✅ پرداخت موفق بود و اشتراک فعال شد." : "❌ پرداخت تأیید نشد. اگر مبلغ کم شده، صفحه‌ی اشتراک را در برنامک باز کنید.";
+        return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:16px/2 Tahoma;text-align:center;padding:40px 16px"><p>' + text + "</p>" + back, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store" } });
     }
     const uid = await userOf(request);
     if (!uid) return json({ error: "اشتراک فقط داخل ایتا در دسترس است" }, 401);
