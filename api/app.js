@@ -639,7 +639,7 @@ nav{background:var(--pn);border:1px solid var(--ln);box-shadow:0 8px 24px #0005}
 .quote{background:color-mix(in srgb,var(--mut) 10%,var(--pn))}.quote.up,.quote.dn{color:var(--ink);border-color:currentColor}
 .quote.up{background:color-mix(in srgb,var(--up) 14%,var(--pn));border-color:var(--up)}.quote.dn{background:color-mix(in srgb,var(--dn) 14%,var(--pn));border-color:var(--dn)}
 .quote .tiles>div{background:var(--pn)}
-#page[data-t=p] [data-p]:not([data-p=p]),#page[data-t=c] [data-p]:not([data-p=c]),#page[data-t=m] [data-p]:not([data-p=m]){display:none}
+#page[data-t=p] [data-p]:not([data-p=p]),#page[data-t=c] [data-p]:not([data-p=c]),#page[data-t=a] [data-p]:not([data-p=a]),#page[data-t=m] [data-p]:not([data-p=m]){display:none}
 .prices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.prices b{display:block}.prices .n{font-size:13px}
 .ob{display:grid;grid-template-columns:1fr 1fr;gap:3px 6px;margin-top:8px;font-size:12px}.ob>div{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:5px 8px;border-radius:8px}.ob .h{color:var(--mut);padding-block:0;font-size:11px}.ob .b{--c:var(--up);--to:right}.ob .s{--c:var(--dn);--to:left}.ob .b:not(.h),.ob .s:not(.h){background:linear-gradient(to var(--to),color-mix(in srgb,var(--c) 18%,transparent) var(--w),transparent var(--w))}.ob .price{color:var(--c);font-weight:800}.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;text-align:center}.trio>div{background:var(--bg);border-radius:12px;padding:8px 4px}.trio b{display:block;font-size:12px}
 .top table{margin-top:8px}.top td{padding:6px 2px}.top tr{cursor:pointer}
@@ -679,7 +679,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 <div id="xover"></div>
 <div class="card head"><span>نرخ تتر <small id="xsrc"></small></span><b id="xrate">…</b></div>
 <div id="xlist">در حال دریافت…</div><p><small>قیمت ارزها و آمار بازار: CoinLore؛ نرخ تتر: نوبیتکس</small></p></main>
-<main id="page" hidden><button id="back">بازگشت</button> <button id="star"></button> <button id="share">اشتراک‌گذاری</button><div class="bar" id="ptabs"></div><div id="info"></div><div id="extra" data-p="p"></div><div id="aisym" data-p="p"></div><div class="card" id="trades" data-p="p" hidden></div><div class="card" id="holders" data-p="p" hidden></div><div class="card" id="codal" data-p="p" hidden></div><div class="card" id="today" data-p="c"></div><div class="card" id="chart" data-p="c"></div><div class="card" id="peers" data-p="p"></div><div id="my" data-p="m"></div></main>
+<main id="page" hidden><button id="back">بازگشت</button> <button id="star"></button> <button id="share">اشتراک‌گذاری</button><div class="bar" id="ptabs"></div><div id="info"></div><div id="extra" data-p="p"></div><div id="aisym" data-p="a"></div><div class="card" id="trades" data-p="p" hidden></div><div class="card" id="holders" data-p="p" hidden></div><div class="card" id="codal" data-p="p" hidden></div><div class="card" id="today" data-p="c"></div><div class="card" id="chart" data-p="c"></div><div class="card" id="peers" data-p="p"></div><div id="my" data-p="m"></div></main>
 <p><small>داده‌ها با تأخیر دریافت می‌شوند و این برنامه توصیه‌ی خرید یا فروش نیست.</small></p>
 <nav id="nav"></nav>
 <script>
@@ -935,7 +935,7 @@ function book(ob){var max=1,tb=0,ts=0;ob.forEach(function(o){max=Math.max(max,+o
 var half=function(c,n,v,price){var a='<small>'+num(n)+'</small>',b='<span>'+count(v)+'</span>',p='<span class="price">'+num(price)+'</span>';return '<div class="'+c+'" style="--w:'+(v/max*100||0)+'%">'+(c==='b'?a+b+p:p+b+a)+'</div>'};
 var pb=tb+ts?Math.round(tb/(tb+ts)*100):50;
 return '<div class="card" data-p="p"><b>سفارش‌ها</b>'+(tb+ts?'<div class="ratio"><div class="b" style="flex:'+pb+'">خرید <span class="n">'+pb+'%</span></div><div class="s" style="flex:'+(100-pb)+'">فروش <span class="n">'+(100-pb)+'%</span></div></div>':'')+'<div class="ob"><div class="h b"><span>تعداد</span><span>حجم</span><span>خرید</span></div><div class="h s"><span>فروش</span><span>حجم</span><span>تعداد</span></div>'+ob.map(function(o){return half('b',o[0],o[1],o[2])+half('s',o[5],o[4],o[3])}).join('')+'</div><div class="head"><small class="up">جمع خرید '+count(tb)+'</small><small class="dn">جمع فروش '+count(ts)+'</small></div></div>'}
-function ptabs(v){$('page').setAttribute('data-t',v);chips('ptabs',[['p','قیمت'],['c','نمودار و تکنیکال'],['m','ابزار من']],v,ptabs);if(v==='c'&&!$('chart').querySelector('svg'))chart()}
+function ptabs(v){$('page').setAttribute('data-t',v);chips('ptabs',[['p','قیمت'],['a','هوش مصنوعی'],['c','نمودار و تکنیکال'],['m','ابزار من']],v,ptabs);if(v==='c'&&!$('chart').querySelector('svg'))chart()}
 function calc(){var price=+$('kp').value,q=+$('kq').value,b=+$('kb').value/100,sf=+$('ks').value/100;
 $('kres').innerHTML=price>0&&q>0&&sf<1?'<div class="line"><span>مبلغ خرید با کارمزد</span><span>'+num(price*q*(1+b))+' ریال</span></div><div class="line"><span>قیمت سربه‌سر</span><span>'+num(Math.ceil(price*(1+b)/(1-sf)))+' ریال</span></div>':''}
 function auth(welcome){fetch('/api/auth',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:E.initData,welcome:welcome})}).then(function(r){return r.json()}).then(function(d){if(d.sent)put('welcomed',1)}).catch(function(){})}
