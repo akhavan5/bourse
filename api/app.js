@@ -394,7 +394,7 @@ nav{background:var(--pn);border:1px solid var(--ln);box-shadow:0 8px 24px #0005}
 .top table{margin-top:8px}.top td{padding:6px 2px}.top tr{cursor:pointer}
 nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 .fav{width:40px;height:40px;padding:0;color:var(--ac);font-size:18px}
-.mk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mk button{padding:12px 4px;border-radius:16px;font-size:12px;font-weight:700}.mk i{display:block;font-style:normal;font-size:24px;color:var(--ac)}
+
 #xover .grid{gap:0 8px}#xover .gauge svg{width:100%;max-width:150px}
 #xlist .row{cursor:pointer}
 #crypto.one>:not(#xlist):not(p),#crypto.one>.head{display:none}
@@ -412,7 +412,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 <div class="bar" id="types"></div><div class="bar" id="filters"></div><div class="bar" id="sorts"></div>
 <div id="list"></div></main>
 <main id="folio" hidden><div class="bar" id="fmode"></div><button class="tag" id="eye">👁 نمایش یا مخفی‌کردن مبالغ</button><div id="fbody"></div></main>
-<main id="radar" hidden><div class="bar" id="rmode"></div><div id="tops"></div><div id="events"></div><p><b>آموزش فیلترها</b></p><div id="learn"></div></main>
+<main id="radar" hidden><div class="bar" id="rmode"></div><div id="events"></div><div id="tops"></div></main>
 <main id="compare" hidden><input id="cq" type="search" placeholder="نماد را بنویسید تا با هم‌صنعت‌ها مقایسه شود"><select id="csec" aria-label="صنعت"></select>
 <p class="mut">امتیاز تابلو از تغییر قیمت، قدرت خریدار، حجم و P/E امروز ساخته می‌شود و پیشنهاد خرید نیست.</p><div class="card scroll" id="ctable"></div></main>
 <main id="crypto" hidden><input id="xq" type="search" placeholder="جستجوی ارز (مثلاً BTC)" aria-label="جستجوی ارز دیجیتال">
@@ -448,7 +448,6 @@ var rmode='all',peersFor='';
 function gauge(v,label){var a=Math.PI*(1-Math.max(0,Math.min(1,v)));return '<div class="gauge"><svg viewBox="0 0 160 90"><path d="M15 80A65 65 0 0 1 80 15" fill="none" stroke="var(--dn)" stroke-width="16"/><path d="M80 15A65 65 0 0 1 145 80" fill="none" stroke="var(--up)" stroke-width="16"/><line x1="80" y1="80" x2="'+(80+55*Math.cos(a))+'" y2="'+(80-55*Math.sin(a))+'" stroke="var(--ink)" stroke-width="3"/><circle cx="80" cy="80" r="5" fill="var(--ink)"/></svg><div>'+label+'</div></div>'}
 function stat(v,label,c,sub){return '<div><b class="'+c+'">'+v+'</b>'+label+(sub?'<br><small>'+sub+'</small>':'')+'</div>'}
 function radar(){chips('rmode',[['all','کل بازار'],['mine','نمادهای من']],rmode,function(v){rmode=v;radar()});
-if(!$('learn').innerHTML)$('learn').innerHTML=Object.keys(FL).map(function(k){return '<details class="card"><summary>'+FL[k][0]+'</summary>'+FL[k][1]+'</details>'}).join('');
 var w=get('w',[]);if(rmode==='mine'&&!w.length){$('tops').innerHTML='';$('events').innerHTML='<div class="card">دیده‌بان خالی است.</div>';return}
 var m=rmode;tops(m,w);getj('/api/radar'+(m==='mine'?'?ids='+w.join(','):'')).then(function(d){if(m!==rmode)return;stamp(d.at);
 $('events').innerHTML=d.events.map(function(e){var f=FL[e.k];return '<div class="card"><b class="'+cls(f[2])+'">'+f[0]+'</b> <small>در این نمادها دیده می‌شود:</small><div>'+e.rows.map(function(r){return '<button class="tag" data-id="'+esc(r.id)+'">'+esc(r.s)+'</button>'}).join('')+'</div></div>'}).join('')||'<div class="card">اکنون موردی نیست.</div>'}).catch(fail('events'))}
@@ -481,7 +480,6 @@ function peers(id,sec){getj('/api/compare?sec='+encodeURIComponent(sec)).then(fu
 function count(x){return x>=1e9?num(x/1e9)+' میلیارد':x>=1e6?num(x/1e6)+' میلیون':num(x)}
 function syms(list){return list.map(function(r){return '<button class="tag" data-id="'+esc(r.id)+'">'+esc(r.s)+'</button>'}).join('')||'<small>موردی نیست.</small>'}
 function tape(rows){return '<div class="tape">'+rows.map(function(r){return '<button data-id="'+esc(r.id)+'">'+esc(r.s)+' '+per(r.p)+'</button>'}).join('')+'</div>'}
-function markets(){return '<p><b>بازارها</b></p><div class="mk">'+[['stock','📈','سهام'],['fund','💼','صندوق‌ها'],['gold','🥇','صندوق طلا'],['crypto','₿','ارز دیجیتال'],['bond','📄','اوراق'],['option','🔀','اختیار']].map(function(x){return '<button data-mk="'+x[0]+'"><i aria-hidden="true">'+x[1]+'</i>'+x[2]+'</button>'}).join('')+'</div>'}
 function summary(d){var n=d.up+d.down+d.flat,w=function(v){return v/(n||1)*100},tile=function(v,l){return '<div><b>'+v+'</b>'+l+'</div>'};
 return '<div class="card hero"><div class="head"><b>خلاصه‌ی کلی بازار</b><span>'+num(n)+' نماد سهام</span></div><div class="meter"><i class="u" style="width:'+w(d.up)+'%"></i><i class="f" style="width:'+w(d.flat)+'%"></i><i class="d" style="width:'+w(d.down)+'%"></i></div>'+
 '<div class="counts"><span class="up">● مثبت '+num(d.up)+'</span><span class="dn">● منفی '+num(d.down)+'</span><span>صف خرید '+num(d.qbuy)+'</span><span>صف فروش '+num(d.qsell)+'</span></div><div class="tiles">'+
@@ -496,7 +494,7 @@ return '<div class="card"><b>صف خرید و فروش</b><div class="queues">'+
 function groups(rows){return '<div class="card"><b>خلاصه‌ی معاملات سهام و صندوق‌ها</b><table><tr><th>گروه</th><th>تعداد نماد</th><th>حجم</th><th>ارزش</th></tr>'+rows.map(function(g){return '<tr><td><b>'+g.name+'</b></td><td>'+num(g.n)+'</td><td>'+count(g.vol)+'</td><td>'+money(g.val)+'</td></tr>'}).join('')+'</table></div>'}
 function overview(){getj('/api/overview').then(function(d){stamp(d.at);
 var m=$('market'),keep=[].map.call(m.querySelectorAll('.tape,.gold'),function(e){return e.scrollLeft});
-m.innerHTML=tape(d.top)+markets()+summary(d)+goldfunds(d.gold)+
+m.innerHTML=tape(d.top)+summary(d)+goldfunds(d.gold)+
 '<div class="act"><button data-go="symbols">تحلیل تک سهم<small>تابلوخوانی یک نماد</small></button><button data-go="compare">مقایسه‌ی صنعت<small>امتیاز نمادها کنار هم</small></button><button class="wide" data-go="folio">سبد من<small>سود، زیان و ترکیب صنایع</small></button></div>'+
 breadth(d)+queues(d)+'<div class="card">'+gauge(d.dem+d.sup?d.dem/(d.dem+d.sup):.5,'سهم سفارش خرید از کل سفارش‌ها')+'</div><div class="card stats">'+stat(num(d.above),'آخرین بالای پایانی','up')+stat(num(d.below),'آخرین زیر پایانی','dn')+stat((d.bc&&d.sv&&d.sc?(d.bv/d.bc)/(d.sv/d.sc):0).toFixed(2),'قدرت خریدار حقیقی','')+stat(money(d.flow),'ورود پول حقیقی',cls(d.flow))+'</div>'+
 groups(d.groups)+hist(d.dist)+'<div class="card"><b>نقشه‌ی بازار</b>'+tree(d.map)+'</div><p><b>۱۰ سهم برتر امروز از نظر ارزش معاملات</b></p>'+d.top.map(function(r){return row(r)}).join('');
@@ -697,10 +695,10 @@ function banner(){$('alerts').innerHTML=get('alx',[]).filter(function(o){return 
 function check(){banner();var ids=Object.keys(get('al',{}));if(!ids.length)return;
 getj('/api/list?ids='+ids.join(',')).then(function(d){var al=get('al',{}),old=get('alx',[]),hit=0;d.rows.forEach(function(r){var a=al[r.id];if(a&&((a[0]&&r.last<=a[0])||(a[1]&&r.last>=a[1]))){old.unshift({s:r.s,price:r.last,at:Date.now()+hit});delete al[r.id];hit++}});
 if(hit){put('al',al);put('alx',old.slice(0,30));banner();try{E.HapticFeedback.notificationOccurred('success')}catch(e){}}}).catch(function(){})}
-document.body.addEventListener('click',function(e){var x=e.target.closest('#jadd,[data-jdel],[data-mk],[data-open],#xback,[data-coin],[data-id],[data-sec],[data-go],[data-save],[data-del],[data-seen],#back,#star,#share,#cb,#nsave,#eye,#gear,#dby');if(!x)return;var d=x.dataset;
+document.body.addEventListener('click',function(e){var x=e.target.closest('#jadd,[data-jdel],[data-open],#xback,[data-coin],[data-id],[data-sec],[data-go],[data-save],[data-del],[data-seen],#back,#star,#share,#cb,#nsave,#eye,#gear,#dby');if(!x)return;var d=x.dataset;
 if(x.id==='jadd'){var t1={s:$('jsym').value.trim(),q:+$('jq').value,buy:+$('jb').value,sell:+$('js').value,note:$('jn').value.trim(),at:Date.now()};if(!(t1.s&&t1.q>0&&t1.buy>0&&t1.sell>0)){x.textContent='همه را پر کنید';return}var jr=get('jr',[]);jr.unshift(t1);put('jr',jr);journal(true)}
 else if(d.jdel){if(x.textContent!=='مطمئنید؟'){x.textContent='مطمئنید؟';return}var jl=get('jr',[]);jl.splice(+d.jdel,1);put('jr',jl);journal(true)}
-else if(d.mk){if(d.mk==='crypto')go('crypto');else{t=d.mk;sec='';flt='';$('q').value='';$('list').innerHTML='';go('symbols')}}
+
 else if(d.open){xsel=d.open;xy=window.scrollY;try{E.BackButton.show()}catch(e){}coinlist();scrollTo(0,0)}
 else if(x.id==='xback')closecoin();
 else if(d.coin){var cw=get('cw',[]),ci=cw.indexOf(d.coin);if(ci<0)cw.push(d.coin);else cw.splice(ci,1);put('cw',cw);coinlist()}
