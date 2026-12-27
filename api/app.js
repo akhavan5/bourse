@@ -243,7 +243,7 @@ async function exaDeep(query) {
     exaUsed++;
     const body = JSON.stringify({
         query, type: "deep", numResults: 8, moderation: true, userLocation: "IR", excludeDomains: ["iranintl.com"],
-        systemPrompt: "Answer in fluent, natural Persian. Use only the search results; never invent numbers, prices or dates. Prefer the most recent information and state its date.",
+        systemPrompt: "Answer in fluent, natural Persian. Use only the search results; never invent numbers, prices or dates. Prefer the most recent information and state its date. Today in Tehran is " + jalali(Date.now()) + " in the Persian (Jalali) calendar; use this exact date for today and do not convert dates yourself.",
         outputSchema: { type: "text", description: "پاسخ کامل به فارسی" },
         contents: { highlights: { maxCharacters: 1000 } },
     });
