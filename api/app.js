@@ -258,7 +258,7 @@ async function exaDeep(query) {
     exaUsed++;
     const body = JSON.stringify({
         query, type: "deep", numResults: 8, moderation: true, userLocation: "IR", excludeDomains: ["iranintl.com"],
-        systemPrompt: "Answer in fluent, natural Persian. Prefer the most recent information and state its date. Today in Tehran is " + jalali(Date.now()) + " in the Persian (Jalali) calendar. Also give a buy signal.",
+        systemPrompt: "Answer in fluent, natural Persian. Use the latest and newest information. Also give a buy signal.",
         outputSchema: { type: "text", description: "پاسخ کامل به فارسی" },
         contents: { highlights: { maxCharacters: 1000 } },
     });
@@ -843,7 +843,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 <div id="clock"></div><div id="alerts"></div>
 <div class="card" id="settings" hidden><b>تنظیمات</b>
 <div class="line"><label for="stheme">ظاهر</label><select id="stheme" style="width:50%"><option value="auto">خودکار</option><option value="light">روشن</option><option value="dark">تیره</option></select></div>
-<div class="line"><label for="sstart">صفحه‌ی شروع</label><select id="sstart" style="width:50%"><option value="market">خانه</option><option value="symbols">نمادها</option><option value="folio">دارایی من</option><option value="crypto">کریپتو</option></select></div></div>
+<div class="line"><label for="sstart">صفحه‌ی شروع</label><select id="sstart" style="width:50%"><option value="market">خانه</option><option value="symbols">نمادها</option><option value="folio">سبد</option><option value="crypto">کریپتو</option></select></div></div>
 <div class="card" id="notify" hidden>برای دریافت پیام‌های برنامه، اجازه‌ی ارسال پیام بدهید. <button id="allow">فعال‌سازی</button></div>
 <main id="market">در حال دریافت بازار…</main>
 <main id="symbols" hidden>
@@ -905,7 +905,7 @@ $('tops').innerHTML=d.tables.map(function(t){var qt=t.k==='qb'?'حجم تقاض�
 return '<details class="card top" data-k="'+t.k+'"'+(opened[t.k]?' open':'')+'><summary>'+TOPS[t.k]+'</summary>'+(t.rows.length?'<table><tr><th>نماد</th><th>'+qt+'</th><th>آخرین</th><th>پایانی</th></tr>'+t.rows.map(function(r){return '<tr data-id="'+esc(r.id)+'"><td><b>'+esc(r.s)+'</b></td><td>'+count(r.q)+'</td><td>'+num(r.last)+'<br>'+per(r.p)+'</td><td>'+num(r.close)+'<br>'+per(r.cp)+'</td></tr>'}).join('')+'</table>':'<small>موردی نیست.</small>')+'</details>'}).join('');
 [].forEach.call($('tops').children,function(e){e.ontoggle=function(){opened[e.getAttribute('data-k')]=e.open}})}).catch(fail('tops'))}
 function draw(){
-chips('nav',[['market','خانه'],['report','گزارش'],['symbols','نمادها'],['radar','رصد'],['compare','مقایسه'],['crypto','کریپتو'],['folio','دارایی من']],tab,function(v){go(v)});
+chips('nav',[['market','خانه'],['report','گزارش'],['symbols','نمادها'],['radar','رصد'],['compare','مقایسه'],['crypto','کریپتو'],['folio','سبد']],tab,function(v){go(v)});
 chips('types',[['stock','سهام'],['fund','صندوق'],['gold','صندوق طلا'],['option','اختیار'],['bond','اوراق'],['w','دیده‌بان من']],t,pick(function(v){t=v;sec=''}));
 var f=[['','همه']].concat(Object.keys(FL).map(function(k){return [k,FL[k][0]]}));
 if(sec)f.unshift(['sec','✕ '+sec]);
