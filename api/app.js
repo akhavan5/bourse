@@ -119,6 +119,17 @@ async function history(r) {
     return v;
 }
 
+// نرخ تبدیل به تومان، کش یک دقیقه‌ای
+let fx;
+async function tomanRate() {
+    if (fx && Date.now() - fx.at < 60000) return fx;
+    const r = await fetch("https://apiv2.nobitex.ir/market/stats?srcCurrency=usdt&dstCurrency=rls", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw new Error("rate " + r.status);
+    const rial = Number((await r.json())?.stats?.["usdt-rls"]?.latest);
+    if (!(rial > 0)) throw new Error("نرخ تبدیل دریافت نشد");
+    return (fx = { at: Date.now(), toman: rial / 10 });
+}
+
 // کامودیتی: BrsApi، کش ده دقیقه‌ای
 let commod;
 async function commodity() {
@@ -127,7 +138,7 @@ async function commodity() {
         const r = await brs("https://Api.BrsApi.ir/Market/Commodity.php?key=" + KEY, { headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
         const d = await r.json();
         if (!r.ok || !(d.metal_precious || d.metal_base || d.energy)) throw new Error("BrsApi commodity " + r.status);
-        commod = { at: Date.now(), groups: [["فلزات گرانبها", d.metal_precious], ["فلزات اساسی", d.metal_base], ["انرژی", d.energy]].map(([name, list]) => ({ name, rows: (list || []).map((x) => ({ n: x.name, price: Number(x.price), p: Number(x.change_percent) || 0 })) })) };
+        commod = { at: Date.now(), groups: [["فلزات گرانبها", d.metal_precious], ["فلزات اساسی", d.metal_base], ["انرژی", d.energy]].map(([name, list]) => ({ name, rows: (list || []).map((x) => ({ n: x.name, price: Number(x.price), p: Number(x.change_percent) || 0, u: String(x.unit || "") })) })) };
         return commod;
     } catch (e) {
         if (commod) { commod.tried = Date.now(); return commod; }
@@ -605,6 +616,7 @@ async function route(request) {
                 .filter((e) => e.rows.length);
             return json({ at: m.at, events });
         }
+        if (u.pathname === "/api/rate") return json(await tomanRate());
         if (u.pathname === "/api/tops") {
             const m = await market("main"), ids = q("ids") ? new Set(q("ids").split(",")) : null;
             const stocks = m.rows.filter((r) => r.vol && !r.fund && (!ids || ids.has(r.id)));
@@ -771,6 +783,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 .fav{width:40px;height:40px;padding:0;color:var(--ac);font-size:18px}
 
 .metals{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.metal{border-radius:16px;padding:14px;color:#fff}.metal>b{display:block;font-size:24px;margin-top:6px}.metal .chg,.metal .chg.up,.metal .chg.dn{display:block;width:max-content;margin-top:6px;padding:2px 8px;border-radius:8px;background:#0006;color:#fff}.au{background:linear-gradient(135deg,#8a6208,#a87d0a)}.ag{background:linear-gradient(135deg,#56616e,#7b8794)}
+.tm{display:block;font-size:12px;margin-top:2px}
 .pat{align-items:center}
 
 #pay{position:fixed;inset:0;z-index:60;background:#0009;display:flex;align-items:flex-end;justify-content:center}#pay .sheet{background:var(--pn);width:100%;max-width:560px;max-height:85vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px;display:grid;gap:10px}#pay .sheet button{border:1px solid var(--ln);border-radius:14px;padding:12px;background:var(--bg)}#pay .sheet .buy{font-weight:800;border-color:var(--ac)}
@@ -798,7 +811,7 @@ nav{gap:2px}nav button{font-size:12px;min-width:0;white-space:nowrap}
 <main id="ime" hidden><div class="bar" id="imek"></div><input id="imeq" type="search" placeholder="جستجو در بورس کالا" aria-label="جستجو در بورس کالا"><div id="imelist"></div></main>
 <main id="compare" hidden><input id="cq" type="search" placeholder="نماد را بنویسید تا با هم‌صنعت‌ها مقایسه شود"><select id="csec" aria-label="صنعت"></select>
 <p class="mut">امتیاز تابلو از تغییر قیمت، قدرت خریدار، حجم و P/E امروز ساخته می‌شود.</p><div class="card scroll" id="ctable"></div></main>
-<main id="world" hidden><div id="commod"></div><div id="wai"></div><p><small>قیمت‌های جهانی به دلار؛ منبع: BrsApi</small></p></main>
+<main id="world" hidden><div id="commod"></div><div id="wai"></div><p><small>منبع قیمت‌های جهانی: BrsApi. معادل تومانی تقریبی است.</small></p></main>
 <main id="page" hidden><button id="back">بازگشت</button> <button id="star"></button> <button id="share">اشتراک‌گذاری</button><div class="bar" id="ptabs"></div><div id="info"></div><div id="extra" data-p="p"></div><div id="aisym" data-p="a"></div><div class="card" id="trades" data-p="p" hidden></div><div class="card" id="holders" data-p="p" hidden></div><div class="card" id="codal" data-p="p" hidden></div><div class="card" id="today" data-p="c"></div><div class="card" id="chart" data-p="c"></div><div class="card" id="peers" data-p="p"></div><div id="my" data-p="m"></div></main>
 <p><small>داده‌ها با تأخیر دریافت می‌شوند.</small></p>
 <nav id="nav"></nav>
@@ -880,16 +893,21 @@ function groups(rows){return '<div class="card"><b>خلاصه‌ی معاملا�
 var cm=null,cmAt=0;
 function chg(p){return '<span class="chg '+cls(p)+'"><span class="n">'+(p>0?'▲ ':p<0?'▼ ':'')+Math.abs(p).toFixed(2)+'%</span></span>'}
 function price(v){return '<b class="n">'+v.toLocaleString('en-US',{maximumFractionDigits:v<10?4:2})+'</b>'}
+var fx=null,fxAt=0;
+function rate(){if(Date.now()-fxAt<60000)return;fxAt=Date.now();
+getj('https://apiv2.nobitex.ir/market/stats?srcCurrency=usdt&dstCurrency=rls').then(function(d){var v=+d.stats['usdt-rls'].latest/10;if(!(v>0))throw 0;return{toman:v}}).catch(function(){return getj('/api/rate')}).then(function(d){fx=d;$('commod').innerHTML=commocard()}).catch(function(){fxAt=0})}
+function unit(r){return esc(r.u||'دلار')}
+function toman(r){return fx&&(!r.u||/دلار|USD|\$/i.test(r.u))?'<span class="tm">≈ '+num(r.price*fx.toman)+' تومان</span>':''}
 function commocard(){if(!cm)return'<div class="card">در حال دریافت…</div>';
 var all=[];cm.groups.forEach(function(g){all=all.concat(g.rows)});
 var find=function(w){return all.filter(function(r){return String(r.n).indexOf(w)>=0})[0]},au=find('طلا'),ag=find('نقره'),icon={'فلزات گرانبها':'🥇','فلزات اساسی':'🏗️','انرژی':'🛢️'};
-var metal=function(r,c,i){return r?'<div class="metal '+c+'"><span>'+i+' '+esc(r.n)+'</span>'+price(r.price)+'<small>دلار</small>'+chg(r.p)+'</div>':''};
+var metal=function(r,c,i){return r?'<div class="metal '+c+'"><span>'+i+' '+esc(r.n)+'</span>'+price(r.price)+'<small>'+unit(r)+'</small>'+toman(r)+chg(r.p)+'</div>':''};
 var h='<div class="metals">'+metal(au,'au','🥇')+metal(ag,'ag','🥈')+'</div>';
 if(au&&ag&&ag.price>0)h+='<div class="card head"><span>نسبت طلا به نقره<br><small>هر انس طلا برابر چند انس نقره</small></span><b class="n">'+(au.price/ag.price).toFixed(1)+'</b></div>';
 return h+cm.groups.map(function(g){var rows=g.rows.filter(function(r){return r!==au&&r!==ag});if(!rows.length)return'';
-return '<div class="card"><b>'+(icon[g.name]||'')+' '+g.name+'</b><div class="wm">'+rows.map(function(r){return '<div class="'+cls(r.p)+'"><small>'+esc(r.n)+'</small>'+price(r.price)+chg(r.p)+'</div>'}).join('')+'</div></div>'}).join('')}
+return '<div class="card"><b>'+(icon[g.name]||'')+' '+g.name+'</b><div class="wm">'+rows.map(function(r){return '<div class="'+cls(r.p)+'"><small>'+esc(r.n)+'</small>'+price(r.price)+'<small>'+unit(r)+'</small>'+toman(r)+chg(r.p)+'</div>'}).join('')+'</div></div>'}).join('')}
 function commo(){if(Date.now()-cmAt<60000)return;cmAt=Date.now();getj('/api/commodity').then(function(d){cm=d;$('commod').innerHTML=commocard();if(tab==='world'&&!cur)stamp(d.at)}).catch(function(e){cmAt=0;if(!cm)fail('commod')(e)})}
-function world(){$('commod').innerHTML=commocard();$('wai').innerHTML=aiBox('world','','خبرهای طلا، فلزات و نفت');if(cm)stamp(cm.at);commo()}
+function world(){$('commod').innerHTML=commocard();$('wai').innerHTML=aiBox('world','','خبرهای طلا، فلزات و نفت');if(cm)stamp(cm.at);commo();rate()}
 var ix=null,ixAt=0;
 function ixcard(){if(!ix||!ix.rows.length)return'';var chg=function(v,c){return per(v-c?c/(v-c)*100:0)};
 return '<div class="tiles">'+ix.rows.map(function(r){return '<div>'+r.name+'<b>'+num(r.v)+'</b><span class="'+cls(r.c)+'">'+num(r.c)+' '+chg(r.v,r.c)+'</span>'+(r.ew?'<br>هم‌وزن '+num(r.ew)+' <span class="'+cls(r.ewc)+'">'+chg(r.ew,r.ewc)+'</span>':'')+(r.mv?'<br>ارزش بازار '+money(r.mv):'')+'</div>'}).join('')+'</div>'}
